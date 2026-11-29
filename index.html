@@ -412,6 +412,7 @@
       <label class="muted" for="st-county">縣市</label><select id="st-county"></select>
       <label class="muted" for="st-unit" id="st-unit-label">鄉鎮市區</label><select id="st-unit"></select>
       <label class="muted" for="st-town" data-role="town">只看</label><select id="st-town" data-role="town"></select>
+      <label class="muted" for="st-sort">排序</label><select id="st-sort"></select>
     </div>
     <p class="src" id="st-info"></p>
     <div class="box" id="st-box"></div>
@@ -949,7 +950,7 @@ async function stationUnits(t, county) {
   return races.map((rc, i) => ({ key: `${rc.sheet}|${rc.label ?? i}`, group: t === '3-4' || t === '3-5' ? rc.sheet : '', label: t === '3-4' || t === '3-5' ? (rc.label || rc.sheet) : rc.name, cands: rc.cands, csv: rc.csv, list: rc.list }));
 }
 
-let ST = null, ST_SEQ = 0, ST_PENDING = null;
+let ST = null, ST_SEQ = 0, ST_PENDING = null, ST_SORT = { key: 'no', dir: 1 };
 const ST_MAXC = 5, ST_BIG = 400; // 圖上最多畫幾位候選人；單位超過幾所時預設只看一個鄉鎮市區
 const ST_UNIT_LABEL = { '3-1': '鄉鎮市區', ref: '鄉鎮市區', '3-2': '選區', '3-3': '鄉鎮市', '3-4': '選區', '3-5': '村里' };
 function stCounties() {
@@ -1020,6 +1021,17 @@ function drawStations() {
     if (!col) { shown = cands.slice(0, ST_MAXC); col = (k) => `var(--c-${shown.indexOf(k) + 1})`; }
   }
   const rest = cands.slice(shown.length);
+  // 排序：所號、某候選人得票率、第一二名差距（得票率差，小→大）、有效票；圖與表格共用 ST_SORT
+  const shr = (s, no) => (s.valid ? (s.votes[no] || 0) / s.valid : 0);
+  const margin = (s) => { const v = cands.map((k) => s.votes[k.no] || 0).sort((a, b) => b - a); return s.valid ? (v[0] - (v[1] || 0)) / s.valid : 0; };
+  const keyFn = { no: (s) => Number(s.no) || 0, margin, valid: (s) => s.valid };
+  cands.forEach((k) => { keyFn['c' + k.no] = (s) => shr(s, k.no); });
+  if (!keyFn[ST_SORT.key]) ST_SORT = { key: 'no', dir: 1 };
+  const sortSel = $('st-sort');
+  sortSel.replaceChildren(new Option('所號', 'no'), ...cands.map((k) => new Option(`${k.name} 得票率（高→低）`, 'c' + k.no)),
+    ...(ST.t === 'ref' ? [] : [new Option('第一、二名差距（小→大）', 'margin')]), new Option('有效票（多→少）', 'valid'));
+  sortSel.value = ST_SORT.key;
+  const sorted = list.map((s, i) => ({ s, i })).sort((a, b) => (keyFn[ST_SORT.key](a.s) - keyFn[ST_SORT.key](b.s)) * ST_SORT.dir || a.i - b.i).map((x) => x.s);
   const segs = [...shown.map((k) => ({ name: k.name, party: k.party, color: col(k), v: (s) => s.votes[k.no] || 0 })),
     ...(rest.length ? [{ name: `其他 ${rest.length} 位`, party: '', color: 'var(--c-other)', v: (s) => rest.reduce((a, k) => a + (s.votes[k.no] || 0), 0) }] : [])];
   const who = (k) => (ST.t === 'ref' ? k.name : `${k.no} 號 ${k.name}（${pLabel(k.party)}）`);
@@ -1031,8 +1043,18 @@ function drawStations() {
   const legend = el('div', { class: 'legend' }, ...segs.map((g) => el('span', {}, el('span', { class: 'sw', style: `background:${g.color}` }),
     g.party && ST.t !== 'ref' ? `${g.name}（${pLabel(g.party)}）` : g.name)));
   if (view.stations === 'table') {
-    box.prepend(table([['投開票所'], ...cands.map((k) => [ST.t === 'ref' ? k.name : `${k.name}`, 1]), ['有效票', 1], ['投票率 %', 1]],
-      list.map((s) => [where(s).replace(' 號投開票所', ' 號'), ...cands.map((k) => fmt(s.votes[k.no] || 0)), fmt(s.valid), s.electors ? pct(s.cast / s.electors) : '—'])));
+    // 欄名可點：候選人欄依得票率排序，其他欄依數值；再點一次反向
+    const cols = [['投開票所', 'no'], ...cands.map((k) => [k.name, 'c' + k.no]), ['有效票', 'valid'], ['投票率 %', null]];
+    const th = cols.map(([label, key], i) => {
+      if (!key) return el('th', { class: 'r' }, label);
+      const on = ST_SORT.key === key, b = el('button', { type: 'button', class: 'th-sort', title: key.startsWith('c') ? '依得票率排序' : '' }, label + (on ? (ST_SORT.dir > 0 ? ' ▲' : ' ▼') : ''));
+      b.addEventListener('click', () => { ST_SORT = { key, dir: on ? -ST_SORT.dir : key === 'no' ? 1 : -1 }; drawStations(); });
+      return el('th', { class: i ? 'r' : '', 'aria-sort': on ? (ST_SORT.dir > 0 ? 'ascending' : 'descending') : 'none' }, b);
+    });
+    box.prepend(el('div', { class: 'tablewrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...th)),
+      el('tbody', {}, ...sorted.map((s) => el('tr', {}, el('td', {}, where(s).replace(' 號投開票所', ' 號')),
+        ...cands.map((k) => el('td', { class: 'r' }, `${fmt(s.votes[k.no] || 0)}（${pct(shr(s, k.no))}%）`)),
+        el('td', { class: 'r' }, fmt(s.valid)), el('td', { class: 'r' }, s.electors ? pct(s.cast / s.electors) : '—')))))));
     return;
   }
   const share = view.stations === 'share';
@@ -1050,7 +1072,7 @@ function drawStations() {
     svg.append(sv('text', { x: X(v), y: 14, 'text-anchor': 'middle' }, lab), sv('text', { x: X(v), y: H - 6, 'text-anchor': 'middle' }, lab));
   });
   const tip = tooltip(box);
-  list.forEach((s, i) => {
+  sorted.forEach((s, i) => {
     const y = top + i * rowH, g = sv('g', { class: 'st-row' });
     let acc = 0;
     segs.forEach((sg) => {
@@ -2478,6 +2500,7 @@ async function main() {
     $('st-county').addEventListener('change', () => loadStations());
     $('st-unit').addEventListener('change', () => { ST.unit = Number($('st-unit').value); ST.town = ''; stTowns(); drawStations(); });
     $('st-town').addEventListener('change', () => { ST.town = $('st-town').value; drawStations(); });
+    $('st-sort').addEventListener('change', () => { const k = $('st-sort').value; ST_SORT = { key: k, dir: k === 'no' || k === 'margin' ? 1 : -1 }; drawStations(); });
     exBuildAxis('x'); exBuildAxis('y');
     $('ex-area').append(...M.map((c) => new Option(`${c.county}・各鄉鎮市區`, 'c:' + c.county)));
     $('ex-area').addEventListener('change', () => loadExplore());
