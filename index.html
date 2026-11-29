@@ -1544,7 +1544,7 @@ function drawMap() {
     const p = toSvg(e); if (!inMain(p)) return;
     ptrs.set(e.pointerId, p); moved = false;
     if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: dist(a, b), k }; drag = null; }
-    else if (k > 1.001) { drag = { p, tx, ty }; svg.setPointerCapture(e.pointerId); }
+    else if (k > 1.001) drag = { p, tx, ty, id: e.pointerId }; // 先不捕捉指標，否則單純點擊的 click 會被導給 svg、點不到地區
   });
   svg.addEventListener('pointermove', (e) => {
     if (!ptrs.has(e.pointerId)) return;
@@ -1556,8 +1556,8 @@ function drawMap() {
     }
     if (drag) {
       const dx = p[0] - drag.p[0], dy = p[1] - drag.p[1];
-      if (Math.hypot(dx, dy) > 3) { moved = true; tip.hide(); svg.classList.add('dragging'); }
-      tx = drag.tx + dx; ty = drag.ty + dy; apply();
+      if (!moved && Math.hypot(dx, dy) > 3) { moved = true; tip.hide(); svg.classList.add('dragging'); svg.setPointerCapture(drag.id); } // 真的開始拖曳才捕捉
+      if (moved) { tx = drag.tx + dx; ty = drag.ty + dy; apply(); }
     }
   });
   const end = (e) => {
