@@ -2090,10 +2090,15 @@ function drawMap() {
     e.preventDefault();
   });
   MAPAPI = { zoomIn: () => zoomAt(1.5, ...fc), zoomOut: () => zoomAt(1 / 1.5, ...fc), reset, jump, renderSel };
+  // 手機：六角格鄉鎮層級每格只有約 10px，未放大時自動放大到「跳到」選的縣市，或共用選取裡最近的縣市
+  const smallHex = hex && level === 'town' && L.W < 500;
+  const autoCounty = smallHex && k <= 1.001 ? $('map-jump').value || [...SEL].reverse().map((x) => x.split('|')[0]).find((c) => groups.has(c)) : '';
+  if (autoCounty) { $('map-jump').value = autoCounty; jump(autoCounty); }
 
   const nCounty = new Set(GEO.towns.map((t) => t.county)).size;
   $('map-info').textContent = (level === 'county' ? `${nCounty} 個縣市。` : `${GEO.towns.length} 個鄉鎮市區。`) +
     (hex ? '六角格：每個地區一格、面積相同（位置大致對應實際方位；金門、連江移到本島西側），粗線為縣市界。' : '') +
+    (smallHex && !autoCounty && k <= 1.001 ? '手機上格子較小：先在「跳到」選縣市（或在其他圖表選一個地區），切到六角格時會自動放大。' : '') +
     '指向看數值，點一下選取（可複選、再點取消）；滾輪或雙指縮放，放大後可拖曳；雙擊縣市直接放大。';
   if (LENS_RESULT && LENS_RESULT.level === level) paintLens(); else applyLens();
 }
