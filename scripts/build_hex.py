@@ -242,9 +242,9 @@ out = {
     "county": [{"county": c, "row": cpos[i][0], "col": cpos[i][1]} for i, c in enumerate(cnames)],
     "metrics": {"town_adjacency_kept": round(t_kept, 3), "town_mean_displacement": round(t_disp, 2), "county_adjacency_kept": round(c_kept, 3), "grid_ratio": t_ratio},
 }
+print(f"鄉鎮 {n_all} 格、縣市 {len(cnames)} 格；鄉鎮相鄰保留 {t_kept:.1%}、平均位移 {t_disp:.2f} 格；縣市相鄰保留 {c_kept:.1%}")
+if problems:  # 未通過就不寫檔，保留既有的 hex.json
+    sys.exit("未通過檢查（未寫入 " + os.path.relpath(OUT, BASE) + "）：" + "；".join(problems))
 with open(OUT, "w", encoding="utf-8") as f:
     json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
-print(f"輸出 {os.path.relpath(OUT, BASE)}（{os.path.getsize(OUT) / 1024:.0f} KB）：鄉鎮 {n_all} 格、縣市 {len(cnames)} 格；鄉鎮相鄰保留 {t_kept:.1%}、平均位移 {t_disp:.2f} 格；縣市相鄰保留 {c_kept:.1%}")
-if problems:
-    sys.exit("未通過檢查：" + "；".join(problems))
-print("檢查通過")
+print(f"檢查通過，輸出 {os.path.relpath(OUT, BASE)}（{os.path.getsize(OUT) / 1024:.0f} KB）")
