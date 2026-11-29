@@ -158,6 +158,14 @@
   .tiles:empty { min-height: 112px; border-radius: 8px; background: linear-gradient(90deg, var(--bg) 0%, var(--grid) 50%, var(--bg) 100%) 0 0 / 200% 100%; }
   .sel-bar { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; font-size: 13px; padding: 4px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--accent); min-width: 0; }
   .sel-bar .sel-names { color: var(--muted); flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  svg .is-dim { opacity: .22; }
+  svg circle.is-sel { stroke: var(--fg) !important; stroke-width: 2.5px; }
+  svg .sel-g, svg .sel-pt { cursor: pointer; }
+  svg .sel-g.is-sel text.strong { font-weight: 700; }
+  tr.sel-row { cursor: pointer; }
+  tr.sel-row.is-sel td { background: color-mix(in srgb, var(--accent) 18%, transparent); font-weight: 600; }
+  tr.sel-row.is-dim { opacity: .5; }
+  tr.sel-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .sub-h { font-size: 14px; margin: 12px 0 6px; }
   .sub-h:first-child { margin-top: 0; }
   footer { color: var(--muted); font-size: 13px; line-height: 1.8; border-top: 1px solid var(--line); padding-top: 16px; }
@@ -1118,12 +1126,16 @@ function drawSplit() {
   $('sp-info').textContent = `${pLabel(p)}：${rows.length} 個地區同時推出${nA}與${nB}候選人；${nB}得票率平均比${nA}${avg >= 0 ? '高' : '低'} ${pct(Math.abs(avg))} 個百分點（各地區未加權平均）。`;
   const color = pColor(p);
   const tipLines = (r) => [r.area, `${nA} ${pct(r.sa)}%`, `${nB} ${pct(r.sb)}%`, `差距 ${r.d >= 0 ? '+' : ''}${pct(r.d)} 個百分點`];
+  const keyOf = (r) => (SP.county ? `${SP.county}|${r.area}` : r.area), st = selState(rows.map(keyOf));
   const v = view.split;
   if (v === 'table') {
     box.prepend(table([['地區'], [nA + ' %', 1], [nB + ' %', 1], ['差距（百分點）', 1]],
       rows.map((r) => [r.area, pct(r.sa), pct(r.sb), (r.d >= 0 ? '+' : '') + pct(r.d)])));
+    linkRows(box, rows.map(keyOf));
     return;
   }
+  // 每一列包成一組，點一下切換選取
+  const rowGroup = (r) => { const g = sv('g', { class: ('sel-g ' + st(keyOf(r))).trim() }); g.addEventListener('click', () => toggleSel(keyOf(r))); return g; };
   const W = boxWidth(box), rowH = 26, top = 4, axisH = 22, nar = narrow(box);
   const left = Math.min(130, 14 + Math.max(...rows.map((r) => [...r.area].length)) * 13), right = nar ? 46 : 54;
   const H = top + rows.length * rowH + axisH;
@@ -1139,12 +1151,13 @@ function drawSplit() {
     const x = (s) => left + (s / max) * (W - left - right);
     grid(x, niceTicks(max, W), (t) => Math.round(t * 100) + '%');
     rows.forEach((r, i) => {
-      const y = top + i * rowH + rowH / 2;
-      svg.append(sv('text', { x: left - 8, y, dy: '0.35em', 'text-anchor': 'end', class: 'strong' }, r.area));
+      const y = top + i * rowH + rowH / 2, g = rowGroup(r);
+      g.append(sv('rect', { x: 0, y: y - rowH / 2, width: W, height: rowH, fill: 'transparent' }), sv('text', { x: left - 8, y, dy: '0.35em', 'text-anchor': 'end', class: 'strong' }, r.area));
       const seg = sv('line', { x1: x(r.sa), x2: x(r.sb), y1: y, y2: y, stroke: color, 'stroke-width': 3, 'stroke-opacity': .45 });
       const ca = sv('circle', { cx: x(r.sa), cy: y, r: 5, fill: 'var(--panel)', stroke: color, 'stroke-width': 2 });
       const cb = sv('circle', { cx: x(r.sb), cy: y, r: 5.5, fill: color });
-      svg.append(seg, ca, cb, sv('text', { x: W - 4, y, dy: '0.35em', 'text-anchor': 'end' }, sign(r.d)));
+      g.append(seg, ca, cb, sv('text', { x: W - 4, y, dy: '0.35em', 'text-anchor': 'end' }, sign(r.d)));
+      svg.append(g);
       [seg, ca, cb].forEach((m) => hover(m, tip, () => tipLines(r)));
     });
     box.prepend(svg, el('div', { class: 'legend' },
@@ -1159,10 +1172,11 @@ function drawSplit() {
     grid(x, ticks, (t) => (t > 0 ? '+' : '') + Math.round(t * 100));
     svg.append(sv('line', { x1: x(0), x2: x(0), y1: top, y2: top + rows.length * rowH, stroke: 'var(--ref)' }));
     rows.forEach((r, i) => {
-      const y = top + i * rowH;
-      svg.append(sv('text', { x: left - 8, y: y + rowH / 2, dy: '0.35em', 'text-anchor': 'end', class: 'strong' }, r.area));
+      const y = top + i * rowH, g = rowGroup(r);
+      g.append(sv('rect', { x: 0, y, width: W, height: rowH, fill: 'transparent' }), sv('text', { x: left - 8, y: y + rowH / 2, dy: '0.35em', 'text-anchor': 'end', class: 'strong' }, r.area));
       const bar = sv('rect', { x: Math.min(x(0), x(r.d)), y: y + 5, width: Math.abs(x(r.d) - x(0)), height: rowH - 10, fill: color, 'fill-opacity': r.d >= 0 ? 1 : .45 });
-      svg.append(bar, sv('text', { x: W - 4, y: y + rowH / 2, dy: '0.35em', 'text-anchor': 'end' }, sign(r.d)));
+      g.append(bar, sv('text', { x: W - 4, y: y + rowH / 2, dy: '0.35em', 'text-anchor': 'end' }, sign(r.d)));
+      svg.append(g);
       hover(bar, tip, () => tipLines(r));
     });
     box.prepend(svg, el('p', { class: 'src' }, `往右：${nB}得票率較高；往左：${nA}較高（百分點）。`));
@@ -1209,12 +1223,15 @@ function drawXref() {
   $('xr-info').textContent = `${county || '全國'}・${TYPE_NAME[t]}・${pLabel(p)}：${N} 個地區，相關係數 r = ${r.toFixed(2)}（${strength}${Math.abs(r) >= .2 ? (r > 0 ? '正' : '負') : ''}相關）。` +
     (miss.length ? `另有 ${miss.length} 個地區公投資料對不上名稱，未列入：${miss.join('、')}。` : '');
   const tipLines = (q) => [q.area, `${pLabel(p)} ${pct(q.x)}%（${fmt(q.votes)} 票）`, `公投同意率 ${pct(q.y)}%`];
+  const keyOf = (q) => (county ? `${county}|${q.area}` : q.area), st = selState(pts.map(keyOf));
   if (view.xref === 'table') {
+    const sorted = [...pts].sort((a, b) => b.x - a.x);
     box.prepend(table([['地區'], [`${pLabel(p)}得票率 %`, 1], ['公投同意率 %', 1], ['趨勢線預測 %', 1], ['偏離（百分點）', 1]],
-      [...pts].sort((a, b) => b.x - a.x).map((q) => {
+      sorted.map((q) => {
         const e = icpt + slope * q.x;
         return [q.area, pct(q.x), pct(q.y), pct(e), (q.y - e >= 0 ? '+' : '') + pct(q.y - e)];
       })));
+    linkRows(box, sorted.map(keyOf));
     return;
   }
   const W = boxWidth(box), nar = narrow(box);
@@ -1233,14 +1250,14 @@ function drawXref() {
   const resid = (q) => Math.abs(q.y - (icpt + slope * q.x));
   const tip = tooltip(box);
   pts.forEach((q) => {
-    const c = sv('circle', { cx: X(q.x), cy: Y(q.y), r: nar ? 6 : 5, fill: pColor(p), 'fill-opacity': .85, stroke: 'var(--panel)', 'stroke-width': 1 });
-    hover(c, tip, () => tipLines(q)); svg.append(c);
+    const c = sv('circle', { cx: X(q.x), cy: Y(q.y), r: nar ? 6 : 5, fill: pColor(p), 'fill-opacity': .85, stroke: 'var(--panel)', 'stroke-width': 1, class: ('sel-pt ' + st(keyOf(q))).trim() });
+    hover(c, tip, () => tipLines(q)); c.addEventListener('click', () => toggleSel(keyOf(q))); svg.append(c);
   });
   // 名稱依「離趨勢線多遠」決定優先順序；手機最多標 6 個，會重疊的略過
-  const cand = [...pts].sort((a, b) => resid(b) - resid(a)).slice(0, nar ? 6 : pts.length);
+  const cand = [...pts].sort((a, b) => (SEL.has(keyOf(b)) - SEL.has(keyOf(a))) || resid(b) - resid(a)).slice(0, nar ? 6 : pts.length);
   const note = el('p', { class: 'src' });
   box.prepend(el('p', { class: 'src', style: 'margin:0 0 6px' }, '↑ 公投第22案同意率'), svg, note);
-  const placed = placeLabels(svg, cand.map((q) => ({ x: X(q.x), y: Y(q.y), text: q.area, prio: resid(q) })), W, H - m.b);
+  const placed = placeLabels(svg, cand.map((q) => ({ x: X(q.x), y: Y(q.y), text: q.area, prio: SEL.has(keyOf(q)) ? 1e9 : resid(q) })), W, H - m.b); // 已選的優先標名
   note.textContent = `虛線為趨勢線。${placed < N ? `標出 ${placed} 個地區（離趨勢線越遠越優先、名稱不重疊），其餘點一下可看名稱。` : ''}`;
 }
 
@@ -1619,7 +1636,20 @@ function toggleSel(key) { if (SEL.has(key)) SEL.delete(key); else SEL.add(key); 
 function addSel(keys) { keys.forEach((k) => SEL.add(k)); selChanged(); }
 function clearSel() { SEL.clear(); selChanged(); }
 const selName = (k) => k.replace('|', '');
+// 圖表上的選取外觀：沒有任何選取時都正常；只要這張圖有地區被選，選到的強調（is-sel）、其他變淡（is-dim）
+function selState(keys) { const any = keys.some((k) => SEL.has(k)); return (k) => (!any ? '' : SEL.has(k) ? 'is-sel' : 'is-dim'); }
+// 表格列：點一下或按 Enter 切換選取，並套上選取外觀（keys 與 tbody 列順序一致）
+function linkRows(container, keys) {
+  const st = selState(keys);
+  container.querySelectorAll('tbody tr').forEach((tr, i) => {
+    const k = keys[i]; if (!k) return;
+    tr.className = ('sel-row ' + st(k)).trim(); tr.tabIndex = 0; tr.setAttribute('aria-selected', String(SEL.has(k)));
+    tr.addEventListener('click', (e) => { if (!e.target.closest('a, input')) toggleSel(k); });
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') toggleSel(k); });
+  });
+}
 onSel(() => { MAPAPI?.renderSel(); drawSum(); if (view.mapview === 'table') drawMapTable(); });
+onSel(() => { if (DATA_READY) { drawXref(); drawSplit(); } });
 // 頁首「已選 N 個地區」列
 onSel(() => {
   const bar = $('sel-bar');
