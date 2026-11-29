@@ -104,6 +104,12 @@
   .map-svg .mesh-town { fill: none; stroke: var(--map-line); stroke-width: .5; vector-effect: non-scaling-stroke; pointer-events: none; }
   .map-svg .mesh-county { fill: none; stroke: var(--map-coast); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
   .map-svg .mesh-coast { fill: none; stroke: var(--map-coast); stroke-width: .8; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .map-svg { touch-action: pan-y; outline-offset: 4px; }
+  .map-svg.zoomed { cursor: grab; }
+  .map-svg.dragging { cursor: grabbing; }
+  .zoom-btns { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .zoom-btns button { font: inherit; font-size: 14px; min-width: 36px; padding: 4px 10px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+  .zoom-btns button:last-child { border-right: 0; }
   .map-svg .inset-frame { fill: none; stroke: var(--line); }
   .map-svg text.inset-label { fill: var(--muted); font-size: 11px; }
   @media (prefers-reduced-motion: reduce) { .map-svg .tw { transition: none; } }
@@ -145,6 +151,15 @@
     <div class="panel-head">
       <h2>地圖</h2>
       <div class="views" role="group" aria-label="地圖層級" data-panel="map"></div>
+    </div>
+    <div class="ctrls">
+      <label class="muted" for="map-jump">跳到</label><select id="map-jump"><option value="">全臺</option></select>
+      <div class="zoom-btns" role="group" aria-label="地圖縮放">
+        <button type="button" id="map-zin" aria-label="放大">＋</button>
+        <button type="button" id="map-zout" aria-label="縮小">－</button>
+        <button type="button" id="map-zreset">重設</button>
+      </div>
+      <span class="muted num" id="map-zoom" aria-live="polite">1.0×</span>
     </div>
     <p class="src" id="map-info">讀取邊界資料中…</p>
     <div class="box map-box" id="map-box"></div>
@@ -1087,21 +1102,40 @@ function frameProjector(fr, pts) {
   return ([x, y]) => [Math.round((ox + (x - x0) * s) * 10) / 10, Math.round((oy + (y - y0) * s) * 10) / 10];
 }
 
+// 縮放狀態：k＝倍率（1～20），u、v＝視野中心在本島框內的相對位置（0～1）；重畫（切層級、改寬度）時沿用
+const MAPZ = { k: 1, u: .5, v: .5 };
+const MAP_MAXK = 20;
+let MAPAPI = null;
+
+function setView(p, key) {
+  view[p] = key;
+  document.querySelectorAll(`.views[data-panel=${p}] button`).forEach((b, i) => b.setAttribute('aria-pressed', String(VIEWS[p][i][0] === key)));
+  redraw(p);
+}
+
 function drawMap() {
   const box = $('map-box');
   if (!GEO) return;
   box.replaceChildren();
   const level = view.map;
   const L = mapLayout(boxWidth(box));
+  const F = L.frames.main;
   const proj = {};
   Object.keys(L.frames).forEach((f) => {
     const pts = GEO.towns.filter((t) => frameOf(t) === f).flatMap((t) => t.rings.flat());
     proj[f] = frameProjector(L.frames[f], pts);
   });
-  const svg = sv('svg', { viewBox: `0 0 ${L.W} ${L.H}`, role: 'img', class: 'map-svg',
-    'aria-label': level === 'county' ? '臺灣 22 縣市地圖' : '臺灣 368 鄉鎮市區地圖' });
+  const svg = sv('svg', { viewBox: `0 0 ${L.W} ${L.H}`, role: 'application', class: 'map-svg', tabindex: '0',
+    'aria-label': (level === 'county' ? '臺灣 22 縣市地圖' : '臺灣 368 鄉鎮市區地圖') + '。加號、減號縮放，方向鍵移動，0 重設。' });
+  const defs = sv('defs');
+  const clip = sv('clipPath', { id: 'map-clip' });
+  clip.append(sv('rect', { x: F.x, y: F.y, width: F.w, height: F.h }));
+  defs.append(clip);
+  const gMain = sv('g', { 'clip-path': 'url(#map-clip)' }), gZoom = sv('g'), gInset = sv('g');
+  gMain.append(gZoom);
+  svg.append(defs, gInset, gMain);
   Object.values(L.frames).filter((fr) => fr.inset).forEach((fr) => {
-    svg.append(sv('rect', { x: fr.x + .5, y: fr.y + .5, width: fr.w - 1, height: fr.h - 1, rx: 4, class: 'inset-frame' }),
+    gInset.append(sv('rect', { x: fr.x + .5, y: fr.y + .5, width: fr.w - 1, height: fr.h - 1, rx: 4, class: 'inset-frame' }),
       sv('text', { x: fr.x + 6, y: fr.y + 13, class: 'inset-label' }, fr.label));
   });
   const tip = tooltip(box);
@@ -1112,9 +1146,10 @@ function drawMap() {
     if (!groups.has(t.county)) groups.set(t.county, sv('g', { class: 'cg' }));
     const path = sv('path', { d, class: 'tw', 'fill-rule': 'evenodd' });
     const lines = () => (level === 'county'
-      ? [t.county, `${GEO.towns.filter((x) => x.county === t.county).length} 個鄉鎮市區`]
+      ? [t.county, `${GEO.towns.filter((x) => x.county === t.county).length} 個鄉鎮市區`, '雙擊放大到這個縣市']
       : [`${t.county}${t.town}`, `代碼 ${t.code}`]);
     path.addEventListener('pointermove', (e) => {
+      if (drag && moved) return;
       (level === 'county' ? groups.get(t.county) : path).classList.add('hot');
       tip.show(e, ...lines());
     });
@@ -1122,23 +1157,109 @@ function drawMap() {
       (level === 'county' ? groups.get(t.county) : path).classList.remove('hot');
       if (e.pointerType === 'mouse') tip.hide();
     });
+    path.addEventListener('dblclick', (e) => { e.preventDefault(); jump(t.county); });
     groups.get(t.county).append(path);
   });
-  svg.append(...groups.values());
-  // 邊界線：海岸線、縣市界一律畫；鄉鎮界只在鄉鎮層級畫
-  const mesh = (pred) => GEO.arcs.map((a, i) => {
-    const o = GEO.owners[i]; if (!pred(o)) return '';
-    const p = proj[frameOf(GEO.towns[o[0]])];
+  groups.forEach((g, county) => (INSETS.includes(county) ? gInset : gZoom).append(g));
+  // 邊界線：海岸線、縣市界一律畫；鄉鎮界只在鄉鎮層級畫。本島的線放進可縮放的群組
+  const mesh = (pred, main) => GEO.arcs.map((a, i) => {
+    const o = GEO.owners[i]; const fr = frameOf(GEO.towns[o[0]]);
+    if (!pred(o) || (fr === 'main') !== main) return '';
+    const p = proj[fr];
     return 'M' + a.map((pt) => p(pt).join(' ')).join('L');
   }).join('');
   const cty = (k) => GEO.towns[k].county;
-  if (level === 'town') svg.append(sv('path', { d: mesh((o) => o.length === 2 && cty(o[0]) === cty(o[1])), class: 'mesh-town' }));
-  svg.append(sv('path', { d: mesh((o) => o.length === 2 && cty(o[0]) !== cty(o[1])), class: 'mesh-county' }));
-  svg.append(sv('path', { d: mesh((o) => o.length === 1), class: 'mesh-coast' }));
-  svg.addEventListener('click', (e) => { if (e.target === svg) tip.hide(); });
+  [[gZoom, true], [gInset, false]].forEach(([g, main]) => {
+    if (level === 'town') g.append(sv('path', { d: mesh((o) => o.length === 2 && cty(o[0]) === cty(o[1]), main), class: 'mesh-town' }));
+    g.append(sv('path', { d: mesh((o) => o.length === 2 && cty(o[0]) !== cty(o[1]), main), class: 'mesh-county' }),
+      sv('path', { d: mesh((o) => o.length === 1, main), class: 'mesh-coast' }));
+  });
   box.prepend(svg);
+
+  // ---- 縮放與移動（只作用在本島框；離島插圖框本身已放大） ----
+  const fc = [F.x + F.w / 2, F.y + F.h / 2];
+  let k = MAPZ.k, tx = fc[0] - (F.x + MAPZ.u * F.w) * k, ty = fc[1] - (F.y + MAPZ.v * F.h) * k;
+  const apply = () => {
+    tx = Math.min(F.x * (1 - k), Math.max((F.x + F.w) * (1 - k), tx));
+    ty = Math.min(F.y * (1 - k), Math.max((F.y + F.h) * (1 - k), ty));
+    gZoom.setAttribute('transform', `translate(${tx} ${ty}) scale(${k})`);
+    MAPZ.k = k; MAPZ.u = ((fc[0] - tx) / k - F.x) / F.w; MAPZ.v = ((fc[1] - ty) / k - F.y) / F.h;
+    svg.style.touchAction = k > 1.001 ? 'none' : 'pan-y';
+    svg.classList.toggle('zoomed', k > 1.001);
+    $('map-zoom').textContent = k.toFixed(1) + '×';
+  };
+  const zoomAt = (f, px, py) => {
+    const k2 = Math.min(MAP_MAXK, Math.max(1, k * f));
+    tx = px - (px - tx) * k2 / k; ty = py - (py - ty) * k2 / k; k = k2; apply();
+  };
+  const toSvg = (e) => { const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [q.x, q.y]; };
+  const inMain = ([x, y]) => x >= F.x && x <= F.x + F.w && y >= F.y && y <= F.y + F.h;
+  const reset = () => { k = 1; tx = 0; ty = 0; apply(); };
+  function jump(county) {
+    if (!county) { reset(); return; }
+    if (!INSETS.includes(county)) {
+      const b = groups.get(county).getBBox();
+      k = Math.min(MAP_MAXK, Math.max(1, .85 * Math.min(F.w / b.width, F.h / b.height)));
+      tx = fc[0] - (b.x + b.width / 2) * k; ty = fc[1] - (b.y + b.height / 2) * k;
+      apply();
+    }
+    if (view.map !== 'town') setView('map', 'town');
+  }
+  apply();
+
+  svg.addEventListener('wheel', (e) => {
+    const p = toSvg(e);
+    if (!inMain(p) || (e.deltaY > 0 && k <= 1)) return; // 已是全圖時往下捲＝捲動頁面
+    e.preventDefault();
+    zoomAt(Math.exp(-e.deltaY * (e.deltaMode === 1 ? .05 : .0015)), ...p);
+  }, { passive: false });
+  const ptrs = new Map(); let drag = null, pinch = null, moved = false;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  svg.addEventListener('pointerdown', (e) => {
+    const p = toSvg(e); if (!inMain(p)) return;
+    ptrs.set(e.pointerId, p); moved = false;
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: dist(a, b), k }; drag = null; }
+    else if (k > 1.001) { drag = { p, tx, ty }; svg.setPointerCapture(e.pointerId); }
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    const p = toSvg(e); ptrs.set(e.pointerId, p);
+    if (pinch && ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      zoomAt(pinch.k * dist(a, b) / pinch.d / k, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      moved = true; tip.hide(); return;
+    }
+    if (drag) {
+      const dx = p[0] - drag.p[0], dy = p[1] - drag.p[1];
+      if (Math.hypot(dx, dy) > 3) { moved = true; tip.hide(); svg.classList.add('dragging'); }
+      tx = drag.tx + dx; ty = drag.ty + dy; apply();
+    }
+  });
+  const end = (e) => {
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) pinch = null;
+    if (!ptrs.size) { drag = null; svg.classList.remove('dragging'); }
+  };
+  svg.addEventListener('pointerup', end);
+  svg.addEventListener('pointercancel', end);
+  svg.addEventListener('click', (e) => {
+    if (moved) { e.stopPropagation(); moved = false; return; }
+    if (e.target === svg) tip.hide();
+  }, true);
+  svg.addEventListener('keydown', (e) => {
+    const step = 40, m = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+    if (e.key === '+' || e.key === '=') zoomAt(1.5, ...fc);
+    else if (e.key === '-' || e.key === '_') zoomAt(1 / 1.5, ...fc);
+    else if (e.key === '0') reset();
+    else if (m && k > 1.001) { tx += m[0]; ty += m[1]; apply(); }
+    else return;
+    e.preventDefault();
+  });
+  MAPAPI = { zoomIn: () => zoomAt(1.5, ...fc), zoomOut: () => zoomAt(1 / 1.5, ...fc), reset, jump };
+
   const nCounty = new Set(GEO.towns.map((t) => t.county)).size;
-  $('map-info').textContent = level === 'county' ? `${nCounty} 個縣市。指向或點一下地區可看名稱。` : `${GEO.towns.length} 個鄉鎮市區。指向或點一下地區可看名稱。`;
+  $('map-info').textContent = (level === 'county' ? `${nCounty} 個縣市。` : `${GEO.towns.length} 個鄉鎮市區。`) +
+    '指向或點一下看名稱；滾輪或雙指縮放，放大後可拖曳；雙擊縣市直接放大。';
 }
 
 const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap })[p]();
@@ -1186,7 +1307,15 @@ async function main() {
     $('xr-party').addEventListener('change', drawXref);
     loadXref();
     fetch('data/geo/towns.topo.json').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then((t) => { GEO = decodeTopo(t); drawMap(); })
+      .then((t) => {
+        GEO = decodeTopo(t);
+        $('map-jump').append(...[...new Set(GEO.towns.map((x) => x.county))].map((c) => new Option(c)));
+        $('map-jump').addEventListener('change', () => MAPAPI?.jump($('map-jump').value));
+        $('map-zin').addEventListener('click', () => MAPAPI?.zoomIn());
+        $('map-zout').addEventListener('click', () => MAPAPI?.zoomOut());
+        $('map-zreset').addEventListener('click', () => { $('map-jump').value = ''; MAPAPI?.reset(); });
+        drawMap();
+      })
       .catch((e) => { $('map-info').replaceChildren(el('span', { class: 'bad-mark' }, '邊界資料讀取失敗：' + e.message)); });
     let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); }, 150); });
   } catch (e) {
