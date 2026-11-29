@@ -104,6 +104,14 @@
   .map-svg .tw.hot, .map-svg .cg.hot .tw { opacity: .7; }
   .map-svg .hatch-bg { fill: var(--map-land); }
   .map-svg .hatch-line { stroke: var(--muted); stroke-width: 1.4; }
+  .map-svg .mesh-sel { fill: none; stroke: var(--fg); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; stroke-linejoin: round; }
+  .map-sum { display: flex; flex-direction: column; gap: 8px; }
+  .sum-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .sum-lines { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; padding: 2px 4px 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
+  .chip-x, .btn-lite { font: inherit; border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 6px; }
+  .btn-lite { border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; color: var(--fg); background: var(--panel); }
   .lens-desc { margin: 0; font-size: 13.5px; max-width: 72ch; }
   .map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; color: var(--muted); }
   .lg-scale { display: inline-flex; align-items: center; gap: 6px; }
@@ -185,6 +193,7 @@
     <div class="box map-box" id="map-box"></div>
     <div class="box tablewrap" id="map-table" hidden></div>
     <div class="map-legend" id="map-legend"></div>
+    <div class="box map-sum" id="map-sum" aria-live="polite"></div>
     <p class="src">邊界：內政部國土測繪中心「鄉鎮市區界線（TWD97經緯度）」114/03/18 版（<a href="https://data.gov.tw/dataset/7441" target="_blank" rel="noopener">政府資料開放平臺</a>），依政府資料開放授權條款第 1 版使用；縣市界由鄉鎮的共用邊界推得。東沙、南沙（高雄市旗津區）與釣魚臺列嶼（宜蘭縣頭城鎮）離本島太遠，沒有畫出。</p>
   </section>
 
@@ -660,7 +669,7 @@ function drawFiles(files) {
   const used = new Set([...M, ...R].map((x) => x.csv));
   $('files-box').replaceChildren(
     el('p', { class: 'muted' }, `共 ${files.length} 個 CSV；本頁計算用到 ${used.size} 個（粗體）。`),
-    ...[...byCounty].map(([county, fs]) => el('details', { style: 'margin-top:8px' },
+    ...[...byCounty].map(([county, fs]) => el('details', { style: 'margin-top:8px', id: 'files-' + county },
       el('summary', {}, `${county}（${fs.length} 個檔）`),
       el('div', { class: 'tablewrap' }, el('table', {},
         el('thead', {}, el('tr', {}, el('th', {}, '表'), el('th', {}, '分頁'), el('th', {}, 'CSV'))),
@@ -1147,6 +1156,7 @@ function drawMap() {
   box.replaceChildren();
   MAP_PATHS = [];
   const level = view.map;
+  if (SEL_LEVEL !== level) { SEL.clear(); SEL_LEVEL = level; }
   const L = mapLayout(boxWidth(box));
   const F = L.frames.main;
   const proj = {};
@@ -1193,6 +1203,7 @@ function drawMap() {
       if (e.pointerType === 'mouse') tip.hide();
     });
     path.addEventListener('dblclick', (e) => { e.preventDefault(); jump(t.county); });
+    path.addEventListener('click', () => toggleSel(lensKey(level, t.county, t.town)));
     groups.get(t.county).append(path);
   });
   groups.forEach((g, county) => (INSETS.includes(county) ? gInset : gZoom).append(g));
@@ -1209,6 +1220,12 @@ function drawMap() {
     g.append(sv('path', { d: mesh((o) => o.length === 2 && cty(o[0]) !== cty(o[1]), main), class: 'mesh-county' }),
       sv('path', { d: mesh((o) => o.length === 1, main), class: 'mesh-coast' }));
   });
+  // 選取外框：只畫「一側選取、另一側沒選取」的邊界線與選取地區的海岸線
+  const selPaths = [[sv('path', { class: 'mesh-sel' }), true], [sv('path', { class: 'mesh-sel' }), false]];
+  gZoom.append(selPaths[0][0]); gInset.append(selPaths[1][0]);
+  const isSel = (k) => SEL.has(lensKey(level, GEO.towns[k].county, GEO.towns[k].town));
+  const renderSel = () => selPaths.forEach(([p, main]) => p.setAttribute('d', SEL.size ? mesh((o) => (o.length === 1 ? isSel(o[0]) : isSel(o[0]) !== isSel(o[1])), main) : ''));
+  renderSel();
   box.prepend(svg);
 
   // ---- 縮放與移動（只作用在本島框；離島插圖框本身已放大） ----
@@ -1290,17 +1307,54 @@ function drawMap() {
     else return;
     e.preventDefault();
   });
-  MAPAPI = { zoomIn: () => zoomAt(1.5, ...fc), zoomOut: () => zoomAt(1 / 1.5, ...fc), reset, jump };
+  MAPAPI = { zoomIn: () => zoomAt(1.5, ...fc), zoomOut: () => zoomAt(1 / 1.5, ...fc), reset, jump, renderSel };
 
   const nCounty = new Set(GEO.towns.map((t) => t.county)).size;
   $('map-info').textContent = (level === 'county' ? `${nCounty} 個縣市。` : `${GEO.towns.length} 個鄉鎮市區。`) +
-    '指向或點一下看數值；滾輪或雙指縮放，放大後可拖曳；雙擊縣市直接放大。';
+    '指向看數值，點一下選取（可複選、再點取消）；滾輪或雙指縮放，放大後可拖曳；雙擊縣市直接放大。';
   if (LENS_RESULT && LENS_RESULT.level === level) paintLens(); else applyLens();
 }
 
 // ===================== 地圖透鏡 =====================
 // 每個透鏡回傳 { level, values: Map(地區鍵 → { fill, lines, cells, sort }), legend, head, missing }
 let MAP_PATHS = [], LENS_RESULT = null, LENS_SEQ = 0;
+const SEL = new Set(); let SEL_LEVEL = null; // 已選地區（地區鍵），切換縣市／鄉鎮層級時清空
+
+function toggleSel(key) {
+  if (SEL.has(key)) SEL.delete(key); else SEL.add(key);
+  MAPAPI?.renderSel(); drawSum();
+  if (view.mapview === 'table') drawMapTable();
+}
+
+// 開啟「資料檔案」中該縣市的清單
+function filesLink(county, text) {
+  const a = el('a', { href: '#p-files' }, text);
+  a.addEventListener('click', () => { const d = document.getElementById('files-' + county); if (d) d.open = true; });
+  return a;
+}
+
+function drawSum() {
+  const box = $('map-sum'), R2 = LENS_RESULT;
+  if (!SEL.size || !R2) {
+    box.replaceChildren(el('p', { class: 'muted', style: 'margin:0' }, '點地圖上的地區（或表格的勾選框）即可選取，可以複選；這裡會顯示選取地區的加總。比率一律用加總後的票數重新計算，不是把各地區比率平均。'));
+    return;
+  }
+  const keys = [...SEL], recs = keys.map((k) => R2.values.get(k)).filter(Boolean);
+  const none = keys.filter((k) => !R2.values.has(k)).map((k) => k.replace('|', ''));
+  const clear = el('button', { type: 'button', class: 'btn-lite' }, '清除選取');
+  clear.addEventListener('click', () => { SEL.clear(); MAPAPI?.renderSel(); drawSum(); if (view.mapview === 'table') drawMapTable(); });
+  const chips = keys.map((k) => {
+    const r = R2.values.get(k), x = el('button', { type: 'button', class: 'chip-x', 'aria-label': '取消選取' }, '×');
+    x.addEventListener('click', () => toggleSel(k));
+    const county = r ? r.county : k.split('|')[0];
+    return el('span', { class: 'chip' }, r ? r.name : k.replace('|', ''), ' ', r && r.csv ? link(r.csv, 'CSV') : filesLink(county, '檔案'), x);
+  });
+  box.replaceChildren(
+    el('div', { class: 'sum-head' }, el('b', {}, `已選 ${keys.length} 個地區`), clear),
+    el('ul', { class: 'sum-lines' }, ...(recs.length ? R2.sum(recs) : ['選取的地區在這個透鏡下都沒有資料']).map((l) => el('li', {}, l)),
+      ...(none.length ? [el('li', { class: 'muted' }, `沒有資料、未計入：${none.join('、')}`)] : [])),
+    el('div', { class: 'chips' }, ...chips));
+}
 const lensKey = (level, county, town) => (level === 'county' ? county : `${county}|${town}`);
 const areaName = (level, county, town) => (level === 'county' ? county : `${county}${town}`);
 const mixFill = (c, w) => `color-mix(in srgb, ${c} ${Math.round(Math.max(0, Math.min(100, w)))}%, var(--map-land))`;
@@ -1333,14 +1387,20 @@ const LENSES = {
     async compute(level) {
       const values = new Map();
       const put = (county, town, x) => {
-        const v = x.agree / x.valid;
-        values.set(lensKey(level, county, town), { v, lines: [areaName(level, county, town), `同意率 ${pct(v)}%`, `同意 ${fmt(x.agree)}／不同意 ${fmt(x.disagree)}`, `同意票占投票權人 ${pct(x.agree / x.electors)}%`],
-          cells: [areaName(level, county, town), fmt(x.agree), fmt(x.disagree), fmt(x.valid), pct(v), link(R.find((r) => r.county === county).csv, 'CSV')] });
+        const v = x.agree / x.valid, csv = R.find((r) => r.county === county).csv;
+        values.set(lensKey(level, county, town), { v, name: areaName(level, county, town), csv, county, raw: { agree: x.agree, disagree: x.disagree, valid: x.valid, electors: x.electors },
+          lines: [areaName(level, county, town), `同意率 ${pct(v)}%`, `同意 ${fmt(x.agree)}／不同意 ${fmt(x.disagree)}`, `同意票占投票權人 ${pct(x.agree / x.electors)}%`],
+          cells: [areaName(level, county, town), fmt(x.agree), fmt(x.disagree), fmt(x.valid), pct(v), link(csv, 'CSV')] });
       };
       R.forEach((r) => (level === 'county' ? put(r.county, null, r) : r.dist.forEach((d, town) => put(r.county, town, d))));
       const m = Math.max(.05, Math.ceil(Math.max(...[...values.values()].map((x) => Math.abs(x.v - .5))) * 20) / 20);
       values.forEach((x) => { x.fill = divFill(x.v - .5, m); });
       return { values, head: [['地區'], ['同意', 1], ['不同意', 1], ['有效票', 1], ['同意率 %', 1], ['原始資料']],
+        sum: (recs) => {
+          const s = (k) => recs.reduce((t, r) => t + r.raw[k], 0), a = s('agree'), d = s('disagree'), v = s('valid'), e = s('electors');
+          return [`同意 ${fmt(a)}、不同意 ${fmt(d)}、有效票 ${fmt(v)}`, `同意率 ${pct(a / v, 2)}%（Σ同意 ÷ Σ有效票）`,
+            el('span', {}, `同意票占投票權人 ${pct(a / e, 2)}%，門檻 25%　`, el('span', { class: 'pill ' + (a > d && a >= e / 4 ? 'ok' : 'no') }, a > d && a >= e / 4 ? '這些地區合計達門檻' : '這些地區合計未達門檻'))];
+        },
         legend: { grad: gradient((s) => divFill((s * 2 - 1) * m, m)), lo: pct(.5 - m, 0) + '%', mid: '50%', hi: pct(.5 + m, 0) + '%' } };
     },
   },
@@ -1351,7 +1411,7 @@ const LENSES = {
       const t = $('lens-type').value, races = await racesOf(t), values = new Map(), seen = new Set();
       const single = (key, name, cs, valid, csv) => {
         const [a, b] = cs; const margin = b ? (a.v - b.v) / valid : null; seen.add(a.party);
-        values.set(key, { v: margin ?? 1, fill: mixFill(pColor(a.party), 35 + 65 * Math.min(1, (margin ?? .3) / .3)),
+        values.set(key, { v: margin ?? 1, name, csv, county: key.split('|')[0], raw: { seats: [[a.party, 1]] }, fill: mixFill(pColor(a.party), 35 + 65 * Math.min(1, (margin ?? .3) / .3)),
           lines: [name, `${a.name}（${pLabel(a.party)}）`, margin === null ? '同額競選' : `領先 ${pct(margin)} 個百分點`],
           cells: [name, a.name, pLabel(a.party), pct(a.v / valid), margin === null ? '同額' : pct(margin), csv ? link(csv, 'CSV') : ''] });
       };
@@ -1368,12 +1428,18 @@ const LENSES = {
           if (g.rc.length === 1) { const rc = g.rc[0]; single(key, name, candTop(rc.cands, (k) => k.votes), rc.valid, rc.csv); return; }
           const wins = new Map(); g.rc.forEach((rc) => wins.set(rc.cands[0].party, (wins.get(rc.cands[0].party) || 0) + 1));
           const ranked = [...wins].sort((a, b) => b[1] - a[1]), share = ranked[0][1] / g.rc.length; seen.add(ranked[0][0]);
-          values.set(key, { v: share, fill: mixFill(pColor(ranked[0][0]), 35 + 65 * share),
+          values.set(key, { v: share, name, county: g.county, raw: { seats: ranked }, fill: mixFill(pColor(ranked[0][0]), 35 + 65 * share),
             lines: [name, ...ranked.slice(0, 3).map(([p, n]) => `${pLabel(p)} ${n} 席`), `共 ${g.rc.length} 席`],
             cells: [name, `${ranked[0][1]}／${g.rc.length} 席`, pLabel(ranked[0][0]), pct(share), '—', ''] });
         });
       }
       return { values, head: [['地區'], ['最高票／最多席'], ['政黨'], ['得票率或席次比 %', 1], ['領先（百分點）', 1], ['原始資料']],
+        sum: (recs) => {
+          const m = new Map(); recs.forEach((r) => r.raw.seats.forEach(([p, k]) => m.set(p, (m.get(p) || 0) + k)));
+          const tot = [...m.values()].reduce((x, y) => x + y, 0), unit = t === '3-1' ? '個地區領先' : '席';
+          return [`${typeLabel(t)}：共 ${tot} ${t === '3-1' ? '個地區' : '席'}`, ...[...m].sort((x, y) => y[1] - x[1]).map(([p, k]) =>
+            el('span', {}, el('span', { class: 'sw', style: `background:${pColor(p)}` }), `${pLabel(p)} ${k} ${unit}（${pct(k / tot)}%）`))];
+        },
         legend: { swatches: [...seen].map((p) => [pColor(p), pLabel(p)]), note: '顏色越淡＝領先越少或席次越分散' },
         missing: `沒有${typeLabel(t)}選舉` };
     },
@@ -1387,12 +1453,18 @@ const LENSES = {
       const p = $('lens-party').value, areas = await areasOf(t, level), values = new Map();
       areas.forEach((A, key) => {
         const [county, town] = key.split('|'), name = areaName(level, county, town), v = shareOf(A, p);
-        values.set(key, { v: v ?? -1, hatch: v === null, lines: [name, v === null ? `${pLabel(p)}未推出候選人` : `${pLabel(p)} ${pct(v)}%`, `${fmt(A.votes[p] || 0)} 票／有效票 ${fmt(A.valid)}`],
+        values.set(key, { v: v ?? -1, hatch: v === null, name, county, raw: { votes: A.votes[p] || 0, valid: A.valid, ran: v !== null }, lines: [name, v === null ? `${pLabel(p)}未推出候選人` : `${pLabel(p)} ${pct(v)}%`, `${fmt(A.votes[p] || 0)} 票／有效票 ${fmt(A.valid)}`],
           cells: [name, v === null ? '未推出' : fmt(A.votes[p] || 0), fmt(A.valid), v === null ? '—' : pct(v)] });
       });
       const max = Math.max(.05, ...[...values.values()].map((x) => x.v));
       values.forEach((x) => { if (!x.hatch) x.fill = seqFill(x.v / max); });
       return { values, head: [['地區'], [`${pLabel(p)}得票`, 1], ['有效票', 1], ['得票率 %', 1]],
+        sum: (recs) => {
+          const ran = recs.filter((r) => r.raw.ran), out = recs.filter((r) => !r.raw.ran);
+          const vo = ran.reduce((x, r) => x + r.raw.votes, 0), va = ran.reduce((x, r) => x + r.raw.valid, 0);
+          return [ran.length ? `${pLabel(p)}（${typeLabel(t)}）得票 ${fmt(vo)} ÷ 有效票 ${fmt(va)} ＝ ${pct(vo / va, 2)}%（${ran.length} 個地區）` : `${pLabel(p)}在選取的地區都沒有推出候選人`,
+            ...(out.length ? [`未計入（未推出候選人）${out.length} 個：${out.map((r) => r.name).join('、')}`] : [])];
+        },
         legend: { grad: gradient((s) => seqFill(s)), lo: '0%', hi: pct(max, 0) + '%', hatch: '未推出候選人' }, missing: `沒有${typeLabel(t)}選舉` };
     },
   },
@@ -1412,11 +1484,16 @@ const LENSES = {
       });
       groups.forEach((g, key) => {
         const v = g.m.length ? median(g.m) : null, many = g.m.length + g.u > 1;
-        values.set(key, { v: v ?? 1, hatch: v === null, fill: v === null ? null : seqFill(1 - Math.min(1, v / .4)),
+        values.set(key, { v: v ?? 1, hatch: v === null, name: g.name, csv: t === '3-1' ? g.csv : null, county: key.split('|')[0], raw: { m: g.m, u: g.u },
+          fill: v === null ? null : seqFill(1 - Math.min(1, v / .4)),
           lines: [g.name, v === null ? '全部同額競選' : `${many ? '勝差中位數' : '勝差'} ${pct(v)} 個百分點`, ...(many ? [`有競爭 ${g.m.length} 席、同額 ${g.u} 席`] : [])],
           cells: [g.name, v === null ? '—' : pct(v), g.m.length, g.u, g.csv && t === '3-1' ? link(g.csv, 'CSV') : ''] });
       });
       return { values, head: [['地區'], ['勝差（百分點）', 1], ['有競爭', 1], ['同額競選', 1], ['原始資料']],
+        sum: (recs) => {
+          const ms = recs.flatMap((r) => r.raw.m), u = recs.reduce((x, r) => x + r.raw.u, 0);
+          return [`${typeLabel(t)}：有競爭 ${ms.length} 席、同額競選 ${u} 席`, ...(ms.length ? [`勝差中位數 ${pct(median(ms))} 個百分點，最接近 ${pct(Math.min(...ms))}、最懸殊 ${pct(Math.max(...ms))}`] : [])];
+        },
         legend: { grad: gradient((s) => seqFill(1 - s)), lo: '0（最接近）', hi: '40 以上', hatch: '全部同額競選' }, missing: `沒有${typeLabel(t)}選舉`, asc: true };
     },
   },
@@ -1427,7 +1504,7 @@ const LENSES = {
       const t = $('lens-type').value, values = new Map();
       const put = (county, town, cast, electors, csv) => {
         const name = areaName(level, county, town), v = cast / electors;
-        values.set(lensKey(level, county, town), { v, lines: [name, `投票率 ${pct(v)}%`, `投票數 ${fmt(cast)}／${t === 'ref' ? '投票權人' : '選舉人數'} ${fmt(electors)}`],
+        values.set(lensKey(level, county, town), { v, name, csv, county, raw: { cast, electors }, lines: [name, `投票率 ${pct(v)}%`, `投票數 ${fmt(cast)}／${t === 'ref' ? '投票權人' : '選舉人數'} ${fmt(electors)}`],
           cells: [name, fmt(cast), fmt(electors), pct(v), link(csv, 'CSV')] });
       };
       if (t === 'ref') R.forEach((r) => (level === 'county' ? put(r.county, null, r.cast, r.electors, r.csv) : r.dist.forEach((d, town) => put(r.county, town, d.cast, d.electors, r.csv))));
@@ -1435,6 +1512,10 @@ const LENSES = {
       const vs = [...values.values()].map((x) => x.v), lo = Math.min(...vs), hi = Math.max(...vs);
       values.forEach((x) => { x.fill = seqFill((x.v - lo) / ((hi - lo) || 1)); });
       return { values, head: [['地區'], ['投票數', 1], [t === 'ref' ? '投票權人' : '選舉人數', 1], ['投票率 %', 1], ['原始資料']],
+        sum: (recs) => {
+          const c = recs.reduce((x, r) => x + r.raw.cast, 0), e = recs.reduce((x, r) => x + r.raw.electors, 0);
+          return [`${typeLabel(t)}：投票數 ${fmt(c)} ÷ ${t === 'ref' ? '投票權人' : '選舉人數'} ${fmt(e)} ＝ 投票率 ${pct(c / e, 2)}%`];
+        },
         legend: { grad: gradient((s) => seqFill(s)), lo: pct(lo) + '%', hi: pct(hi) + '%' } };
     },
   },
@@ -1449,12 +1530,21 @@ const LENSES = {
       new Set([...A.keys(), ...B.keys()]).forEach((key) => {
         const [county, town] = key.split('|'), name = areaName(level, county, town);
         const sa = shareOf(A.get(key), p), sb = shareOf(B.get(key), p), d = sa === null || sb === null ? null : sb - sa;
-        values.set(key, { v: d ?? 0, hatch: d === null, lines: [name, `${typeLabel(a)} ${sa === null ? '未推出' : pct(sa) + '%'}`, `${typeLabel(b)} ${sb === null ? '未推出' : pct(sb) + '%'}`, ...(d === null ? [] : [`差距 ${d >= 0 ? '+' : ''}${pct(d)} 個百分點`])],
+        const AA = A.get(key), BB = B.get(key);
+        values.set(key, { v: d ?? 0, hatch: d === null, name, county,
+          raw: { ok: d !== null, va: AA ? AA.votes[p] || 0 : 0, na: AA ? AA.valid : 0, vb: BB ? BB.votes[p] || 0 : 0, nb: BB ? BB.valid : 0 }, lines: [name, `${typeLabel(a)} ${sa === null ? '未推出' : pct(sa) + '%'}`, `${typeLabel(b)} ${sb === null ? '未推出' : pct(sb) + '%'}`, ...(d === null ? [] : [`差距 ${d >= 0 ? '+' : ''}${pct(d)} 個百分點`])],
           cells: [name, sa === null ? '未推出' : pct(sa), sb === null ? '未推出' : pct(sb), d === null ? '—' : (d >= 0 ? '+' : '') + pct(d)] });
       });
       const m = Math.max(.05, Math.ceil(Math.max(...[...values.values()].filter((x) => !x.hatch).map((x) => Math.abs(x.v)), 0) * 20) / 20);
       values.forEach((x) => { if (!x.hatch) x.fill = divFill(x.v, m); });
       return { values, head: [['地區'], [typeLabel(a) + ' %', 1], [typeLabel(b) + ' %', 1], ['差距（百分點）', 1]],
+        sum: (recs) => {
+          const ok = recs.filter((r) => r.raw.ok), out = recs.filter((r) => !r.raw.ok), s = (k) => ok.reduce((x, r) => x + r.raw[k], 0);
+          if (!ok.length) return [`選取的地區都至少有一種選舉沒有${pLabel(p)}候選人`];
+          const sa = s('va') / s('na'), sb = s('vb') / s('nb');
+          return [`${pLabel(p)}：${typeLabel(a)} ${pct(sa, 2)}%、${typeLabel(b)} ${pct(sb, 2)}%`, `差距 ${sb - sa >= 0 ? '+' : ''}${pct(sb - sa, 2)} 個百分點（各自 Σ得票 ÷ Σ有效票）`,
+            ...(out.length ? [`未計入（有一種選舉未推出）${out.length} 個：${out.map((r) => r.name).join('、')}`] : [])];
+        },
         legend: { grad: gradient((s) => divFill((s * 2 - 1) * m, m)), lo: `A 高 ${pct(m, 0)}`, mid: '0', hi: `B 高 ${pct(m, 0)}`, hatch: '有一種選舉未推出' }, missing: '兩種選舉都沒有這個地區' };
     },
   },
@@ -1479,12 +1569,13 @@ async function applyLens() {
   try {
     const res = await LENSES[view.lens].compute(level);
     if (seq !== LENS_SEQ) return;
+    res.values.forEach((x, k) => { x.key = k; });
     LENS_RESULT = { ...res, level, missing: res.missing || '無資料' };
   } catch (e) {
     if (seq === LENS_SEQ) $('map-legend').replaceChildren(el('span', { class: 'bad-mark' }, '計算失敗：' + e.message));
     return;
   }
-  paintLens(); drawLegend();
+  paintLens(); drawLegend(); drawSum();
   if (view.mapview === 'table') drawMapTable();
 }
 
@@ -1512,7 +1603,12 @@ function drawLegend() {
 function drawMapTable() {
   const R2 = LENS_RESULT; if (!R2) return;
   const recs = [...R2.values.values()].sort((a, b) => (a.hatch - b.hatch) || (R2.asc ? a.v - b.v : b.v - a.v));
-  $('map-table').replaceChildren(table(R2.head, recs.map((x) => x.cells)));
+  $('map-table').replaceChildren(table([['選取'], ...R2.head], recs.map((x) => {
+    const cb = el('input', { type: 'checkbox', 'aria-label': '選取' + x.name });
+    cb.checked = SEL.has(x.key);
+    cb.addEventListener('change', () => toggleSel(x.key));
+    return [cb, ...x.cells];
+  })));
 }
 
 const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap, mapview: drawMap, lens: applyLens })[p]();
