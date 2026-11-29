@@ -2070,21 +2070,34 @@ function applyTheme(key) {
   }
 }
 
+// 網址格式：#名稱[&sel=鍵1,鍵2]。名稱＝主題或區塊錨點；鍵是 lensKey（各自 encodeURIComponent，所以「|」寫成 %7C）
+function parseHash() {
+  const [name, ...rest] = location.hash.slice(1).split('&');
+  const q = Object.fromEntries(rest.map((s) => { const i = s.indexOf('='); return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)]; }));
+  const dec = (s) => { try { return decodeURIComponent(s); } catch { return ''; } };
+  return { name: dec(name || ''), sel: 'sel' in q ? q.sel.split(',').map(dec).filter((k) => k && k.length < 40) : null };
+}
+// 選取或主題變動時更新網址（replaceState 不會觸發 hashchange，也不會捲動）
+function writeHash() {
+  history.replaceState(null, '', '#' + (THEME || 'overview') + (SEL.size ? '&sel=' + [...SEL].map(encodeURIComponent).join(',') : ''));
+}
+onSel(writeHash);
+
 function routeHash(scroll) {
-  const h = decodeURIComponent(location.hash.slice(1));
-  if (THEMES.some((x) => x[0] === h)) { applyTheme(h); if (scroll) scrollTo({ top: 0 }); return; }
-  if (h && (ALL_SECTIONS.includes(h) || h === 'p-files')) {
+  const { name: h, sel } = parseHash();
+  if (THEMES.some((x) => x[0] === h)) { applyTheme(h); if (scroll) scrollTo({ top: 0 }); }
+  else if (h && (ALL_SECTIONS.includes(h) || h === 'p-files')) {
     if (h !== 'p-files' && !themeSections(THEME || 'overview').includes(h)) applyTheme('all');
     else if (!THEME) applyTheme('overview');
     requestAnimationFrame(() => $(h)?.scrollIntoView());
-    return;
-  }
-  if (!THEME) applyTheme('overview');
+  } else if (!THEME) applyTheme('overview');
+  // 網址帶 sel 就還原選取；沒帶（例如點區塊捷徑）就維持目前選取
+  if (sel) { SEL.clear(); sel.forEach((k) => SEL.add(k)); selChanged(); }
 }
 
 $('themes').replaceChildren(...THEMES.map(([key, label, rec]) => {
   const b = el('button', { type: 'button', 'data-theme': key, 'aria-pressed': 'false' }, label, rec ? el('span', { class: 'rec' }, '（推薦）') : null);
-  b.addEventListener('click', () => { history.replaceState(null, '', '#' + key); applyTheme(key); $('theme-bar').scrollIntoView({ block: 'start' }); });
+  b.addEventListener('click', () => { applyTheme(key); writeHash(); $('theme-bar').scrollIntoView({ block: 'start' }); });
   return b;
 }));
 addEventListener('hashchange', () => routeHash(false));
