@@ -2478,7 +2478,7 @@ async function main() {
     const files = manifest.files;
     const mayorFiles = files.filter((f) => f.group === '計票' && f.table === '3-1');
     const refFiles = files.filter((f) => f.group === '公投');
-    const load = async (f) => { const r = await fetch(encodeURI(f.csv)); if (!r.ok) throw new Error(`${f.csv}：HTTP ${r.status}`); return parseCSV(await r.text()); };
+    const load = (f) => loadCSV(f.csv); // 走共用快取：之後透鏡、投開票所等再讀同一檔不會重抓
     [M, R] = await Promise.all([
       Promise.all(mayorFiles.map(async (f) => parseMayor(await load(f), f))),
       Promise.all(refFiles.map(async (f) => parseRef(await load(f), f))),
@@ -2494,11 +2494,9 @@ async function main() {
     $('local-type').addEventListener('change', () => { localCounties(); loadLocal(); });
     $('local-county').addEventListener('change', loadLocal);
     $('local-race').addEventListener('change', drawLocal);
-    loadLocal();
     cmpAreas();
     $('cmp-type').addEventListener('change', () => { cmpAreas(); loadCmp(); });
     $('cmp-area').addEventListener('change', loadCmp);
-    loadCmp();
     typeOptions($('sp-a'), '3-1'); typeOptions($('sp-b'), '3-2');
     const spAreas = () => fillAreas($('sp-area'), [$('sp-a').value, $('sp-b').value]);
     spAreas();
@@ -2506,18 +2504,15 @@ async function main() {
     $('sp-b').addEventListener('change', () => { spAreas(); loadSplit(); });
     $('sp-area').addEventListener('change', loadSplit);
     $('sp-party').addEventListener('change', drawSplit);
-    loadSplit();
     typeOptions($('xr-type'), '3-1');
     const xrAreas = () => fillAreas($('xr-area'), [$('xr-type').value]);
     xrAreas();
     $('xr-type').addEventListener('change', () => { xrAreas(); loadXref(); });
     $('xr-area').addEventListener('change', loadXref);
     $('xr-party').addEventListener('change', drawXref);
-    loadXref();
     cpAreas();
     $('cp-type').addEventListener('change', () => { cpAreas(); loadCompet(); });
     $('cp-area').addEventListener('change', loadCompet);
-    loadCompet();
     tdAreas();
     $('td-type').addEventListener('change', drawTurnoutDist);
     $('td-area').addEventListener('change', drawTurnoutDist);
@@ -2538,7 +2533,6 @@ async function main() {
     DATA_READY = true;
     if (THEME === 'referendum') $('st-type').value = 'ref';
     stCounties();
-    if (TAB === 'p-stations') loadStations(); // 網址直接開本分頁時，分頁比資料先套用
     $('st-type').addEventListener('change', () => { stCounties(); loadStations(); });
     $('st-county').addEventListener('change', () => loadStations());
     $('st-unit').addEventListener('change', () => { ST.unit = Number($('st-unit').value); ST.town = ''; stTowns(); drawStations(); });
@@ -2548,7 +2542,7 @@ async function main() {
     $('ex-area').append(...M.map((c) => new Option(`${c.county}・各鄉鎮市區`, 'c:' + c.county)));
     $('ex-area').addEventListener('change', () => loadExplore());
     $('ex-brush').addEventListener('click', () => { EX_BRUSH = !EX_BRUSH; $('ex-brush').setAttribute('aria-pressed', String(EX_BRUSH)); drawExplore(); });
-    loadExplore(true);
+    showSection(TAB); // 網址直接開某分頁時，分頁比資料先套用：資料就緒後補載／補畫
     let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(redrawAll, 150); });
   } catch (e) {
     const local = location.protocol === 'file:';
@@ -2595,7 +2589,14 @@ function applyTab(id) {
   $('tabs').querySelectorAll('[role=tab]').forEach((b) => { const on = b.dataset.tab === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
   $('tabs').querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   // 區塊顯示出來後才量得到寬度，所以下一個畫格再重畫（隱藏時畫的圖寬度不對）
-  if (changed && DATA_READY && SECTION_DRAW[id]) requestAnimationFrame(SECTION_DRAW[id]);
+  if (changed && DATA_READY) requestAnimationFrame(() => showSection(id));
+}
+// 需要額外資料的區塊：第一次顯示時才載入（開站只讀縣市長與公投）；之後顯示時只重畫
+const LAZY = { 'p-local': () => loadLocal(), 'p-compare': () => loadCmp(), 'p-split': () => loadSplit(), 'p-xref': () => loadXref(), 'p-compet': () => loadCompet(), 'p-explore': () => loadExplore(true) };
+const LOADED = new Set();
+function showSection(id) {
+  if (!DATA_READY || !id) return;
+  if (LAZY[id] && !LOADED.has(id)) { LOADED.add(id); LAZY[id](); } else SECTION_DRAW[id]?.();
 }
 function showTab(id) { // 讀者點分頁：切換並把頁面捲回分頁列
   applyTab(id);
