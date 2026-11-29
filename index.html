@@ -166,6 +166,14 @@
   tr.sel-row.is-sel td { background: color-mix(in srgb, var(--accent) 18%, transparent); font-weight: 600; }
   tr.sel-row.is-dim { opacity: .5; }
   tr.sel-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .ex-axes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+  .ex-axis { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 10px; margin: 0; min-width: 0; }
+  .ex-axis legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
+  .ex-axis select { max-width: 100%; }
+  #ex-brush[aria-pressed="true"] { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+  .ex-svg.brushing { touch-action: none; cursor: crosshair; }
+  .ex-svg rect.brush { fill: color-mix(in srgb, var(--accent) 15%, transparent); stroke: var(--accent); stroke-dasharray: 4 3; }
+  .th-sort { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
   .sub-h { font-size: 14px; margin: 12px 0 6px; }
   .sub-h:first-child { margin-top: 0; }
   footer { color: var(--muted); font-size: 13px; line-height: 1.8; border-top: 1px solid var(--line); padding-top: 16px; }
@@ -361,6 +369,25 @@
     <p class="src">每個點是一個地區：橫軸為該黨得票率，縱軸為公投第22案同意率（同意 ÷ 有效票）。相關不等於因果；地區層級的關係也不能推論個別選民怎麼投（生態謬誤）。</p>
   </section>
 
+  <section class="panel" id="p-explore">
+    <div class="panel-head">
+      <h2>Explorer：任選兩個指標比較</h2>
+      <div class="views" role="group" aria-label="圖表類型" data-panel="explore"></div>
+    </div>
+    <div class="ex-axes">
+      <fieldset class="ex-axis" id="ex-x"><legend>X 軸（橫）</legend></fieldset>
+      <fieldset class="ex-axis" id="ex-y"><legend>Y 軸（直）</legend></fieldset>
+    </div>
+    <div class="ctrls">
+      <label class="muted" for="ex-area">地區</label>
+      <select id="ex-area"><option value="county">全國・各縣市</option><option value="town">全國・各鄉鎮市區</option></select>
+      <button type="button" class="btn-lite" id="ex-brush" aria-pressed="false">框選模式</button>
+    </div>
+    <p class="src" id="ex-info"></p>
+    <div class="box" id="ex-box"></div>
+    <p class="src">每個點是一個地區，指標的算法和地圖透鏡相同。點一下加入選取；按住滑鼠拖曳可框選一群點（手機請先開「框選模式」）。相關不等於因果，地區層級的關係也不能推論個別選民的行為。</p>
+  </section>
+
   <section class="panel" id="p-files">
     <h2>資料檔案</h2>
     <p class="muted">原始 xls／xlsx 逐分頁轉成 CSV，內容未經計算。清單：<a href="data/manifest.json">data/manifest.json</a>；轉檔程式：<code>scripts/build.py</code>。</p>
@@ -527,10 +554,11 @@ const VIEWS = {
   map: [['county', '縣市', true], ['town', '鄉鎮市區']],
   mapview: [['map', '地圖', true], ['table', '表格']],
   compet: [['hist', '直方圖', true], ['closest', '最接近 20 名'], ['table', '表格']],
+  explore: [['scatter', '散布圖', true], ['table', '表格']],
   tdist: [['hist', '直方圖', true], ['box', '各地區箱形圖'], ['ext', '極端值']],
   lens: [['ref', '公投', true], ['win', '政黨版圖'], ['party', '政黨實力'], ['comp', '競爭'], ['turn', '參與'], ['split', '分裂']],
 };
-const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county', mapview: 'map', lens: 'ref', compet: 'hist', tdist: 'hist' };
+const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county', mapview: 'map', lens: 'ref', compet: 'hist', tdist: 'hist', explore: 'scatter' };
 function setupViews(onChange) {
   document.querySelectorAll('.views[data-panel]').forEach((g) => {
     const p = g.dataset.panel;
@@ -1266,6 +1294,155 @@ function drawXref() {
   note.textContent = `虛線為趨勢線。${placed < N ? `標出 ${placed} 個地區（離趨勢線越遠越優先、名稱不重疊），其餘點一下可看名稱。` : ''}`;
 }
 
+// ===================== Explorer =====================
+// 指標沿用地圖透鏡的 compute(level, 參數)；v 都是比例（0～1），勝差與得票率差以百分點顯示
+const EX_KINDS = [['party', '政黨得票率'], ['ref', '公投同意率'], ['turn', '投票率'], ['comp', '勝差（第一名−第二名）'], ['split', '兩種選舉的得票率差（B−A）']];
+const EX_TYPES = { party: ['3-1', '3-2', '3-3', '3-4', '3-5'], turn: ['3-1', 'ref'], comp: ['3-1', '3-3', '3-5'] };
+const EX_DEF = { x: { kind: 'party', t: '3-1', p: '中國國民黨' }, y: { kind: 'ref' } };
+let EX = null, EX_SEQ = 0, EX_SORT = { col: 1, dir: -1 }, EX_BRUSH = false;
+
+function exBuildAxis(ax) {
+  const box = $(`ex-${ax}`), mk = (role, label, opts) => {
+    const id = `ex-${ax}-${role}`, sel = el('select', { id, 'data-role': role }, ...opts.map(([v, t]) => new Option(t, v)));
+    return [el('label', { class: 'muted', for: id, 'data-role': role }, label), sel];
+  };
+  box.append(el('div', { class: 'ctrls' },
+    ...mk('kind', '指標', EX_KINDS), ...mk('t', '選舉', []), ...mk('p', '政黨', []), ...mk('a', '選舉 A', []), ...mk('b', '選舉 B', [])));
+  typeOptions($(`ex-${ax}-a`), '3-1'); typeOptions($(`ex-${ax}-b`), '3-2');
+  const d = EX_DEF[ax];
+  $(`ex-${ax}-kind`).value = d.kind;
+  box.querySelectorAll('select').forEach((s) => s.addEventListener('change', () => loadExplore(s.dataset.role === 'kind' || s.dataset.role === 't' || s.dataset.role === 'a' || s.dataset.role === 'b')));
+}
+// 依指標顯示需要的選單，並填入選舉與政黨選項；回傳該軸的參數
+async function exSpec(ax, refill) {
+  const kind = $(`ex-${ax}-kind`).value, show = (role, on) => $(`ex-${ax}`).querySelectorAll(`[data-role=${role}]`).forEach((e) => { e.hidden = !on; });
+  show('t', !!EX_TYPES[kind]); show('p', kind === 'party' || kind === 'split'); show('a', kind === 'split'); show('b', kind === 'split');
+  const ts = $(`ex-${ax}-t`);
+  if (EX_TYPES[kind]) {
+    const keep = ts.value || EX_DEF[ax].t;
+    ts.replaceChildren(...EX_TYPES[kind].map((t) => new Option(typeLabel(t), t)));
+    ts.value = EX_TYPES[kind].includes(keep) ? keep : EX_TYPES[kind][0];
+  }
+  const o = { kind, t: ts.value, a: $(`ex-${ax}-a`).value, b: $(`ex-${ax}-b`).value };
+  if (kind === 'party' || kind === 'split') {
+    const ps = $(`ex-${ax}-p`);
+    if (refill || !ps.options.length) {
+      const keep = ps.value || EX_DEF[ax].p;
+      const list = kind === 'party' ? (await aggregate(o.t, '')).parties
+        : await Promise.all([aggregate(o.a, ''), aggregate(o.b, '')]).then(([ga, gb]) => mergeParties(ga.parties.filter(([p]) => gb.parties.some(([q]) => q === p))));
+      ps.replaceChildren(...list.map(([p]) => new Option(pLabel(p), p)));
+      ps.value = list.some(([p]) => p === keep) ? keep : (list[0] || [''])[0];
+    }
+    o.p = ps.value;
+  }
+  return o;
+}
+const exLabel = (o) => ({ party: `${pLabel(o.p)}${typeLabel(o.t)}得票率`, ref: '公投第22案同意率', turn: `${typeLabel(o.t)}投票率`, comp: `${typeLabel(o.t)}勝差`, split: `${pLabel(o.p)}得票率差（${typeLabel(o.b)}−${typeLabel(o.a)}）` })[o.kind];
+const exFmt = (o, v) => (o.kind === 'split' ? (v >= 0 ? '+' : '') + pct(v) : o.kind === 'comp' ? pct(v) : pct(v) + '%');
+async function exValues(o, level, county) {
+  const res = await LENSES[o.kind].compute(level, o), out = new Map();
+  res.values.forEach((rec, k) => { if (county && !k.startsWith(county + '|')) return; out.set(k, { v: rec.hatch ? null : rec.v, name: rec.name }); });
+  return out;
+}
+
+async function loadExplore(refill = false) {
+  if (!DATA_READY) return;
+  const seq = ++EX_SEQ;
+  $('ex-info').textContent = '計算中…';
+  try {
+    const [ox, oy] = [await exSpec('x', refill), await exSpec('y', refill)];
+    const av = $('ex-area').value, level = av === 'county' ? 'county' : 'town', county = av.startsWith('c:') ? av.slice(2) : '';
+    const [X, Y] = await Promise.all([exValues(ox, level, county), exValues(oy, level, county)]);
+    if (seq !== EX_SEQ) return;
+    const pts = [], miss = [];
+    new Set([...X.keys(), ...Y.keys()]).forEach((k) => {
+      const x = X.get(k), y = Y.get(k);
+      if (!x || !y || x.v === null || y.v === null) { miss.push((x || y).name); return; }
+      pts.push({ key: k, name: (x || y).name, x: x.v, y: y.v });
+    });
+    EX = { ox, oy, pts, miss, area: county || (level === 'county' ? '全國各縣市' : '全國各鄉鎮市區') };
+    drawExplore();
+  } catch (e) {
+    if (seq === EX_SEQ) $('ex-info').replaceChildren(el('span', { class: 'bad-mark' }, '計算失敗：' + e.message));
+  }
+}
+
+function drawExplore() {
+  const box = $('ex-box'); box.replaceChildren();
+  if (!EX) return;
+  const { ox, oy, pts, miss } = EX, N = pts.length;
+  if (N < 3) { $('ex-info').textContent = `兩個指標同時有資料的地區只有 ${N} 個，點太少，無法比較。`; return; }
+  const mx = pts.reduce((s, q) => s + q.x, 0) / N, my = pts.reduce((s, q) => s + q.y, 0) / N;
+  let sxy = 0, sxx = 0, syy = 0;
+  pts.forEach((q) => { sxy += (q.x - mx) * (q.y - my); sxx += (q.x - mx) ** 2; syy += (q.y - my) ** 2; });
+  const r = sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0, slope = sxx ? sxy / sxx : 0, icpt = my - slope * mx;
+  const strength = Math.abs(r) >= .7 ? '強' : Math.abs(r) >= .4 ? '中度' : Math.abs(r) >= .2 ? '弱' : '幾乎沒有';
+  $('ex-info').textContent = `${EX.area}：${N} 個地區，相關係數 r = ${r.toFixed(2)}（${strength}${Math.abs(r) >= .2 ? (r > 0 ? '正' : '負') : ''}相關）。` +
+    (miss.length ? `${miss.length} 個地區缺資料未畫出（例如該黨未推出候選人）。` : '');
+  const st = selState(pts.map((q) => q.key));
+  if (view.explore === 'table') {
+    const cols = [['地區', (q) => q.name], [exLabel(ox), (q) => q.x], [exLabel(oy), (q) => q.y]];
+    const sorted = [...pts].sort((a, b) => { const f = cols[EX_SORT.col][1], va = f(a), vb = f(b); return (va < vb ? -1 : va > vb ? 1 : 0) * EX_SORT.dir; });
+    const th = cols.map(([label], i) => {
+      const b = el('button', { type: 'button', class: 'th-sort' }, label + (EX_SORT.col === i ? (EX_SORT.dir > 0 ? ' ▲' : ' ▼') : ''));
+      b.addEventListener('click', () => { EX_SORT = { col: i, dir: EX_SORT.col === i ? -EX_SORT.dir : (i ? -1 : 1) }; drawExplore(); });
+      return el('th', { class: i ? 'r' : '', 'aria-sort': EX_SORT.col === i ? (EX_SORT.dir > 0 ? 'ascending' : 'descending') : 'none' }, b);
+    });
+    box.prepend(el('div', { class: 'tablewrap' }, el('table', {}, el('thead', {}, el('tr', {}, ...th)),
+      el('tbody', {}, ...sorted.map((q) => el('tr', {}, el('td', {}, q.name), el('td', { class: 'r' }, exFmt(ox, q.x)), el('td', { class: 'r' }, exFmt(oy, q.y))))))));
+    linkRows(box, sorted.map((q) => q.key));
+    return;
+  }
+  const W = boxWidth(box), nar = narrow(box), H = nar ? Math.round(W * 0.95) : Math.min(520, Math.max(340, W * 0.6));
+  const m = { l: 48, r: 14, t: 10, b: 42 };
+  const span = (vals) => { const lo = Math.min(...vals), hi = Math.max(...vals), p = (hi - lo) * .06 || .01; return [lo - p, hi + p]; };
+  const [x0, x1] = span(pts.map((q) => q.x)), [y0, y1] = span(pts.map((q) => q.y));
+  const X = (v) => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), Y = (v) => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', class: 'ex-svg' + (EX_BRUSH ? ' brushing' : ''), 'aria-label': `${exLabel(ox)}與${exLabel(oy)}散布圖` });
+  const ticks = (lo, hi, len) => { const st = niceTicks(hi - lo, len)[1] || (hi - lo) / 4; const o = []; for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + 1e-9; v += st) o.push(Math.round(v * 1000) / 1000); return o; };
+  const tl = (o, v) => (o.kind === 'split' ? (v > 0 ? '+' : '') : '') + Math.round(v * 100) + (o.kind === 'split' || o.kind === 'comp' ? '' : '%');
+  ticks(x0, x1, W).forEach((v) => svg.append(sv('line', { x1: X(v), x2: X(v), y1: m.t, y2: H - m.b, stroke: 'var(--grid)' }), sv('text', { x: X(v), y: H - m.b + 15, 'text-anchor': 'middle' }, tl(ox, v))));
+  ticks(y0, y1, H).forEach((v) => svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: 'var(--grid)' }), sv('text', { x: m.l - 6, y: Y(v), dy: '0.35em', 'text-anchor': 'end' }, tl(oy, v))));
+  svg.append(sv('text', { x: (m.l + W - m.r) / 2, y: H - 4, 'text-anchor': 'middle' }, `${exLabel(ox)} →`));
+  svg.append(sv('line', { x1: X(x0), y1: Y(icpt + slope * x0), x2: X(x1), y2: Y(icpt + slope * x1), stroke: 'var(--ref)', 'stroke-dasharray': '5 4' }));
+  const tip = tooltip(box);
+  pts.forEach((q) => {
+    const c = sv('circle', { cx: X(q.x), cy: Y(q.y), r: nar ? 6 : 5, fill: 'var(--accent)', 'fill-opacity': .8, stroke: 'var(--panel)', 'stroke-width': 1, class: ('sel-pt ' + st(q.key)).trim() });
+    hover(c, tip, () => [q.name, `${exLabel(ox)}：${exFmt(ox, q.x)}`, `${exLabel(oy)}：${exFmt(oy, q.y)}`]);
+    c.addEventListener('click', () => toggleSel(q.key));
+    svg.append(c);
+  });
+  // 框選：滑鼠直接在空白處拖曳；觸控要先開「框選模式」（否則拖曳是捲動頁面）
+  const toSvg = (e) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y]; };
+  let b0 = null, rect = null;
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.target.tagName === 'circle' || (e.pointerType !== 'mouse' && !EX_BRUSH)) return;
+    b0 = toSvg(e); rect = sv('rect', { class: 'brush', x: b0[0], y: b0[1], width: 0, height: 0 }); svg.append(rect);
+    svg.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!b0) return;
+    const [x, y] = toSvg(e);
+    rect.setAttribute('x', Math.min(x, b0[0])); rect.setAttribute('y', Math.min(y, b0[1]));
+    rect.setAttribute('width', Math.abs(x - b0[0])); rect.setAttribute('height', Math.abs(y - b0[1]));
+  });
+  const end = (e) => {
+    if (!b0) return;
+    const [x, y] = toSvg(e), [xa, xb] = [Math.min(x, b0[0]), Math.max(x, b0[0])], [ya, yb] = [Math.min(y, b0[1]), Math.max(y, b0[1])];
+    b0 = null; rect.remove();
+    if (xb - xa < 4 && yb - ya < 4) return; // 太小視為點擊空白
+    const hit = pts.filter((q) => X(q.x) >= xa && X(q.x) <= xb && Y(q.y) >= ya && Y(q.y) <= yb).map((q) => q.key);
+    if (hit.length) addSel(hit);
+  };
+  svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', () => { if (rect) rect.remove(); b0 = null; });
+  const note = el('p', { class: 'src' });
+  box.prepend(el('p', { class: 'src', style: 'margin:0 0 6px' }, `↑ ${exLabel(oy)}`), svg, note);
+  const resid = (q) => Math.abs(q.y - (icpt + slope * q.x));
+  const cand = [...pts].sort((a, b) => (SEL.has(b.key) - SEL.has(a.key)) || resid(b) - resid(a)).slice(0, nar ? 6 : 40);
+  const placed = placeLabels(svg, cand.map((q) => ({ x: X(q.x), y: Y(q.y), text: q.name, prio: SEL.has(q.key) ? 1e9 : resid(q) })), W, H - m.b);
+  note.textContent = `虛線為趨勢線。${placed < N ? `標出 ${placed} 個地區（已選與離趨勢線越遠越優先），其餘點一下可看名稱。` : ''}`;
+}
+
 // ===================== 競爭程度分布 =====================
 let CP = null;
 function cpAreas() {
@@ -1654,7 +1831,7 @@ function linkRows(container, keys) {
   });
 }
 onSel(() => { MAPAPI?.renderSel(); drawSum(); if (view.mapview === 'table') drawMapTable(); });
-onSel(() => { if (DATA_READY) { drawXref(); drawSplit(); drawCmp(); } });
+onSel(() => { if (DATA_READY) { drawXref(); drawSplit(); drawCmp(); drawExplore(); } });
 // 頁首「已選 N 個地區」列
 onSel(() => {
   const bar = $('sel-bar');
@@ -1766,7 +1943,7 @@ const LENSES = {
   ref: {
     desc: '公投第22案同意率（同意 ÷ 有效票）。以 50% 為分界：藍＝同意較多，紅＝不同意較多，兩側再依數值分級，對照下方圖例。',
     opts: [],
-    async compute(level) {
+    async compute(level, o = {}) {
       const values = new Map();
       const put = (county, town, x) => {
         const v = x.agree / x.valid, csv = R.find((r) => r.county === county).csv;
@@ -1789,8 +1966,8 @@ const LENSES = {
   win: {
     desc: '各地區領先的政黨。單一選區看最高票者，顏色越淡表示領先越少；多個選區（鄉鎮市長、村里長的縣市或鄉鎮彙整）看贏得最多席的政黨，顏色越淡表示席次越分散。',
     opts: ['type'], types: ['3-1', '3-3', '3-5'],
-    async compute(level) {
-      const t = $('lens-type').value, races = await racesOf(t), values = new Map(), seen = new Set();
+    async compute(level, o = {}) {
+      const t = o.t || $('lens-type').value, races = await racesOf(t), values = new Map(), seen = new Set();
       const single = (key, name, cs, valid, csv) => {
         const [a, b] = cs; const margin = b ? (a.v - b.v) / valid : null; seen.add(a.party);
         values.set(key, { v: margin ?? 1, name, csv, county: key.split('|')[0], raw: { seats: [[a.party, 1]] }, fill: mixFill(pColor(a.party), 35 + 65 * Math.min(1, (margin ?? .3) / .3)),
@@ -1829,10 +2006,10 @@ const LENSES = {
   party: {
     desc: '某政黨的得票率（該黨所有候選人得票 ÷ 有效票），依數值分級上色、對照下方圖例。斜線＝該黨在這裡沒有推出候選人，不是 0%。',
     opts: ['type', 'party'], types: ['3-1', '3-2', '3-3', '3-4', '3-5'],
-    async compute(level) {
-      const t = $('lens-type').value;
-      fillParties($('lens-party'), (await aggregate(t, '')).parties);
-      const p = $('lens-party').value, areas = await areasOf(t, level), values = new Map();
+    async compute(level, o = {}) {
+      const t = o.t || $('lens-type').value;
+      if (!o.p) fillParties($('lens-party'), (await aggregate(t, '')).parties);
+      const p = o.p || $('lens-party').value, areas = await areasOf(t, level), values = new Map();
       areas.forEach((A, key) => {
         const [county, town] = key.split('|'), name = areaName(level, county, town), v = shareOf(A, p);
         values.set(key, { v: v ?? -1, hatch: v === null, name, county, raw: { votes: A.votes[p] || 0, valid: A.valid, ran: v !== null }, lines: [name, v === null ? `${pLabel(p)}未推出候選人` : `${pLabel(p)} ${pct(v)}%`, `${fmt(A.votes[p] || 0)} 票／有效票 ${fmt(A.valid)}`],
@@ -1853,8 +2030,8 @@ const LENSES = {
   comp: {
     desc: '競爭程度＝第一名減第二名的得票差（占有效票的百分點），依數值分級上色、對照下方圖例。多個選區的地區取勝差中位數；全部同額競選的地區用斜線。',
     opts: ['type'], types: ['3-1', '3-3', '3-5'],
-    async compute(level) {
-      const t = $('lens-type').value, races = await racesOf(t), values = new Map(), groups = new Map();
+    async compute(level, o = {}) {
+      const t = o.t || $('lens-type').value, races = await racesOf(t), values = new Map(), groups = new Map();
       const add = (key, name, margin, csv) => { if (!groups.has(key)) groups.set(key, { name, m: [], u: 0, csv }); const g = groups.get(key); margin === null ? g.u++ : g.m.push(margin); };
       races.forEach((rc) => {
         if (t === '3-1' && level === 'town') {
@@ -1884,8 +2061,8 @@ const LENSES = {
   turn: {
     desc: '投票率＝投票數 ÷ 選舉人數（公投為投票權人數），依目前地圖上各地區的數值分級上色、對照下方圖例。',
     opts: ['type'], types: ['3-1', 'ref'],
-    async compute(level) {
-      const t = $('lens-type').value, values = new Map();
+    async compute(level, o = {}) {
+      const t = o.t || $('lens-type').value, values = new Map();
       const put = (county, town, cast, electors, csv) => {
         const name = areaName(level, county, town), v = cast / electors;
         values.set(lensKey(level, county, town), { v, name, csv, county, raw: { cast, electors }, lines: [name, `投票率 ${pct(v)}%`, `投票數 ${fmt(cast)}／${t === 'ref' ? '投票權人' : '選舉人數'} ${fmt(electors)}`],
@@ -1906,11 +2083,11 @@ const LENSES = {
   split: {
     desc: '同一政黨在兩種選舉的得票率差（選舉 B − 選舉 A，百分點）。藍＝B 較高，紅＝A 較高，兩側再依差距分級、對照下方圖例；斜線＝有一種選舉沒有推出候選人。',
     opts: ['party', 'ab'],
-    async compute(level) {
-      const a = $('lens-a').value, b = $('lens-b').value;
+    async compute(level, o = {}) {
+      const a = o.a || $('lens-a').value, b = o.b || $('lens-b').value;
       const [ga, gb] = await Promise.all([aggregate(a, ''), aggregate(b, '')]);
-      fillParties($('lens-party'), mergeParties(ga.parties.filter(([p]) => gb.parties.some(([q]) => q === p))));
-      const p = $('lens-party').value, [A, B] = await Promise.all([areasOf(a, level), areasOf(b, level)]), values = new Map();
+      if (!o.p) fillParties($('lens-party'), mergeParties(ga.parties.filter(([p]) => gb.parties.some(([q]) => q === p))));
+      const p = o.p || $('lens-party').value, [A, B] = await Promise.all([areasOf(a, level), areasOf(b, level)]), values = new Map();
       new Set([...A.keys(), ...B.keys()]).forEach((key) => {
         const [county, town] = key.split('|'), name = areaName(level, county, town);
         const sa = shareOf(A.get(key), p), sb = shareOf(B.get(key), p), d = sa === null || sb === null ? null : sb - sa;
@@ -1994,7 +2171,7 @@ function drawMapTable() {
   })));
 }
 
-const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap, mapview: drawMap, lens: applyLens, compet: drawCompet, tdist: drawTurnoutDist })[p]();
+const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap, mapview: drawMap, lens: applyLens, compet: drawCompet, tdist: drawTurnoutDist, explore: drawExplore })[p]();
 
 async function main() {
   try {
@@ -2060,6 +2237,11 @@ async function main() {
       })
       .catch((e) => { $('map-info').replaceChildren(el('span', { class: 'bad-mark' }, '邊界資料讀取失敗：' + e.message)); });
     DATA_READY = true;
+    exBuildAxis('x'); exBuildAxis('y');
+    $('ex-area').append(...M.map((c) => new Option(`${c.county}・各鄉鎮市區`, 'c:' + c.county)));
+    $('ex-area').addEventListener('change', () => loadExplore());
+    $('ex-brush').addEventListener('click', () => { EX_BRUSH = !EX_BRUSH; $('ex-brush').setAttribute('aria-pressed', String(EX_BRUSH)); drawExplore(); });
+    loadExplore(true);
     let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(redrawAll, 150); });
   } catch (e) {
     const local = location.protocol === 'file:';
@@ -2075,19 +2257,19 @@ async function main() {
 // [代碼, 名稱, 推薦, 顯示的區塊（依序；null＝全部）, 預設地圖透鏡]
 const THEMES = [
   ['overview', '總覽', true, ['kpis', 'p-mayor', 'p-map', 'p-ref'], 'ref'],
-  ['referendum', '公投', false, ['kpis', 'p-ref', 'p-map', 'p-xref', 'p-turnout'], 'ref'],
-  ['party', '政黨', false, ['p-mayor', 'p-cand', 'p-compare', 'p-split', 'p-map'], 'win'],
+  ['referendum', '公投', false, ['kpis', 'p-ref', 'p-map', 'p-xref', 'p-turnout', 'p-explore'], 'ref'],
+  ['party', '政黨', false, ['p-mayor', 'p-cand', 'p-compare', 'p-split', 'p-map', 'p-explore'], 'win'],
   ['local', '地方選舉', false, ['p-local', 'p-compet', 'p-map'], 'comp'],
   ['turnout', '投票參與', false, ['p-turnout', 'p-map'], 'turn'],
   ['all', '全部', false, null, 'ref'],
 ];
-const ALL_SECTIONS = ['kpis', 'p-mayor', 'p-ref', 'p-map', 'p-cand', 'p-local', 'p-compet', 'p-turnout', 'p-compare', 'p-split', 'p-xref'];
+const ALL_SECTIONS = ['kpis', 'p-mayor', 'p-ref', 'p-map', 'p-cand', 'p-local', 'p-compet', 'p-turnout', 'p-compare', 'p-split', 'p-xref', 'p-explore'];
 const SECTION_NAME = { kpis: '摘要', 'p-mayor': '縣市長', 'p-ref': '公投各縣市', 'p-map': '地圖', 'p-cand': '候選人', 'p-local': '議員／鄉鎮／村里', 'p-compet': '競爭程度',
-  'p-turnout': '投票率分布', 'p-compare': '政黨比較', 'p-split': '選票分裂', 'p-xref': '公投×政黨', 'p-files': '資料檔案' };
+  'p-turnout': '投票率分布', 'p-compare': '政黨比較', 'p-split': '選票分裂', 'p-xref': '公投×政黨', 'p-explore': 'Explorer', 'p-files': '資料檔案' };
 let DATA_READY = false, THEME = null;
 function redrawAll() {
   if (!DATA_READY) return;
-  drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); drawCompet(); drawTurnoutDist();
+  drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); drawCompet(); drawTurnoutDist(); drawExplore();
 }
 const themeSections = (key) => THEMES.find((x) => x[0] === key)[3] || ALL_SECTIONS;
 
