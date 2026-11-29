@@ -130,6 +130,8 @@
   .map-svg .inset-frame { fill: none; stroke: var(--line); }
   .map-svg text.inset-label { fill: var(--muted); font-size: 11px; }
   @media (prefers-reduced-motion: reduce) { .map-svg .tw { transition: none; } }
+  .sub-h { font-size: 14px; margin: 12px 0 6px; }
+  .sub-h:first-child { margin-top: 0; }
   footer { color: var(--muted); font-size: 13px; line-height: 1.8; border-top: 1px solid var(--line); padding-top: 16px; }
   footer ul { padding-left: 1.2em; margin: 6px 0 0; }
 </style>
@@ -246,6 +248,21 @@
     <p class="src" id="cp-info"></p>
     <div class="box" id="cp-box"></div>
     <p class="src">勝差＝（第一名 − 第二名）÷ 有效票，單位為百分點；越小越接近。同額競選（只有一位候選人）沒有勝差，另外計數。議員與民代一區選多席，原始表沒有應選名額，無法定義勝差，所以不列入。</p>
+  </section>
+
+  <section class="panel" id="p-turnout">
+    <div class="panel-head">
+      <h2>投開票所投票率分布</h2>
+      <div class="views" role="group" aria-label="圖表類型" data-panel="tdist"></div>
+    </div>
+    <div class="ctrls">
+      <label class="muted" for="td-type">選舉</label>
+      <select id="td-type"><option value="3-1">縣市長</option><option value="ref">公投第22案</option></select>
+      <label class="muted" for="td-area">地區</label><select id="td-area"></select>
+    </div>
+    <p class="src" id="td-info"></p>
+    <div class="box" id="td-box"></div>
+    <p class="src">投票率＝投開票所的投票數 ÷ 選舉人數（公投為投票權人數）。每個投開票所算一次，不依人數加權。</p>
   </section>
 
   <section class="panel" id="p-compare">
@@ -387,15 +404,18 @@ function parseMayor(rows, meta) {
     const [no, name, party] = rows[2][c].split('\n').map((s) => s.trim());
     cands.push({ col: c, no: Number(no), name, party });
   }
-  const st = new Array(hdr.length).fill(0);
-  let stations = 0;
+  const st = new Array(hdr.length).fill(0), list = [];
+  let stations = 0, district = null;
   for (let r = 5; r < rows.length; r++) {
     const row = rows[r];
-    if (blank(row[0]) && !blank(row[2])) { stations++; for (let c = 3; c <= a + 6; c++) st[c] += n(row[c]); }
-    // 行政區小計列與跨村里投開票所的延續列不計
+    if (!blank(row[0]) && blank(row[2])) district = row[0].trim(); // 行政區小計列
+    else if (blank(row[0]) && !blank(row[2])) {
+      stations++; for (let c = 3; c <= a + 6; c++) st[c] += n(row[c]);
+      list.push({ county: meta.county, town: district, village: row[1].trim(), no: row[2].trim(), cast: n(row[a + 2]), electors: n(row[a + 6]), csv: meta.csv });
+    } else if (blank(row[0]) && blank(row[2]) && !blank(row[1]) && list.length) list[list.length - 1].village += row[1].trim(); // 跨村里投開票所的延續列：只補村里名
   }
   const out = {
-    county: meta.county, csv: meta.csv, stations,
+    county: meta.county, csv: meta.csv, stations, list,
     cands: cands.map((k) => ({ no: k.no, name: k.name, party: k.party, votes: st[k.col] })),
     valid: st[a], invalid: st[a + 1], cast: st[a + 2], electors: st[a + 6],
   };
@@ -406,19 +426,20 @@ function parseMayor(rows, meta) {
 // 公投第22案：第 6 列「總計」、其後區小計與投開票所列；只加總投開票所列（欄位 D..L）
 function parseRef(rows, meta) {
   const cols = { agree: 3, disagree: 4, valid: 5, invalid: 6, cast: 7, electors: 11 };
-  const st = {}, dist = new Map();
+  const st = {}, dist = new Map(), list = [];
   for (const k in cols) st[k] = 0;
   let stations = 0, district = null;
   for (let r = 6; r < rows.length; r++) {
     const row = rows[r];
     if (!blank(row[2])) {
       stations++;
+      list.push({ county: meta.county, town: district, village: row[1].trim(), no: row[2].trim(), cast: n(row[cols.cast]), electors: n(row[cols.electors]), csv: meta.csv });
       if (!dist.has(district)) dist.set(district, Object.fromEntries(Object.keys(cols).map((k) => [k, 0])));
       const d = dist.get(district);
       for (const k in cols) { const v = n(row[cols[k]]); st[k] += v; d[k] += v; }
     } else if (!blank(row[0])) district = row[0].trim(); // 鄉鎮市區小計列
   }
-  return { county: meta.county, csv: meta.csv, stations, ...st, dist };
+  return { county: meta.county, csv: meta.csv, stations, ...st, dist, list };
 }
 
 // ===================== 圖表切換 =====================
@@ -433,9 +454,10 @@ const VIEWS = {
   map: [['county', '縣市', true], ['town', '鄉鎮市區']],
   mapview: [['map', '地圖', true], ['table', '表格']],
   compet: [['hist', '直方圖', true], ['closest', '最接近 20 名'], ['table', '表格']],
+  tdist: [['hist', '直方圖', true], ['box', '各地區箱形圖'], ['ext', '極端值']],
   lens: [['ref', '公投', true], ['win', '政黨版圖'], ['party', '政黨實力'], ['comp', '競爭'], ['turn', '參與'], ['split', '分裂']],
 };
-const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county', mapview: 'map', lens: 'ref', compet: 'hist' };
+const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county', mapview: 'map', lens: 'ref', compet: 'hist', tdist: 'hist' };
 function setupViews(onChange) {
   document.querySelectorAll('.views').forEach((g) => {
     const p = g.dataset.panel;
@@ -1177,6 +1199,77 @@ function drawCompet() {
   box.prepend(svg, el('p', { class: 'src' }, `最深色的第一格是勝差 5 個百分點以內的激戰選區；另有 ${fmt(unc.length)} 個同額競選未畫入。`));
 }
 
+// ===================== 投開票所投票率分布 =====================
+const quantile = (s, q) => { const p = (s.length - 1) * q, i = Math.floor(p); return s[i] + (s[Math.min(i + 1, s.length - 1)] - s[i]) * (p - i); };
+function tdAreas() {
+  const sel = $('td-area'), keep = sel.value, cs = M.map((c) => c.county);
+  sel.replaceChildren(new Option('全國', ''), ...cs.map((c) => new Option(c)));
+  sel.value = cs.includes(keep) ? keep : '';
+}
+function drawTurnoutDist() {
+  const box = $('td-box'); box.replaceChildren();
+  const t = $('td-type').value, county = $('td-area').value;
+  const st = (t === 'ref' ? R : M).filter((x) => !county || x.county === county).flatMap((x) => x.list)
+    .map((s) => ({ ...s, v: s.cast / s.electors }));
+  if (!st.length) return;
+  const vs = st.map((s) => s.v).sort((a, b) => a - b), med = quantile(vs, .5);
+  const nameOf = (s) => `${s.county}${s.town}${s.village}（第 ${s.no} 所）`;
+  $('td-info').textContent = `${county || '全國'}・${typeLabel(t)}：${fmt(st.length)} 個投開票所，投票率中位數 ${pct(med)}%，最低 ${pct(vs[0])}%、最高 ${pct(vs[vs.length - 1])}%；低於 40% 有 ${fmt(vs.filter((v) => v < .4).length)} 所，高於 85% 有 ${fmt(vs.filter((v) => v > .85).length)} 所。`;
+  const tip = tooltip(box);
+  if (view.tdist === 'ext') {
+    const sorted = [...st].sort((a, b) => a.v - b.v), k = Math.min(15, Math.floor(sorted.length / 2));
+    const rows = (arr) => arr.map((s) => [nameOf(s), fmt(s.cast), fmt(s.electors), pct(s.v), link(s.csv, 'CSV')]);
+    const head = [['投開票所'], ['投票數', 1], [t === 'ref' ? '投票權人' : '選舉人數', 1], ['投票率 %', 1], ['原始資料']];
+    box.prepend(el('h3', { class: 'sub-h' }, `投票率最低的 ${k} 所`), table(head, rows(sorted.slice(0, k))),
+      el('h3', { class: 'sub-h' }, `投票率最高的 ${k} 所`), table(head, rows(sorted.slice(-k).reverse())));
+    return;
+  }
+  if (view.tdist === 'box') {
+    const groups = new Map();
+    st.forEach((s) => { const g = county ? s.town : s.county; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s.v); });
+    const rows = [...groups].map(([g, a]) => { const s = a.sort((x, y) => x - y); return { g, n: s.length, min: s[0], q1: quantile(s, .25), med: quantile(s, .5), q3: quantile(s, .75), max: s[s.length - 1] }; })
+      .sort((a, b) => b.med - a.med);
+    const W = boxWidth(box), rowH = 22, top = 4, axisH = 22, left = Math.min(110, 14 + Math.max(...rows.map((r) => [...r.g].length)) * 13), right = 12;
+    const lo = Math.floor(vs[0] * 10) / 10, hi = Math.ceil(vs[vs.length - 1] * 10) / 10, H = top + rows.length * rowH + axisH;
+    const X = (v) => left + (v - lo) / (hi - lo) * (W - left - right);
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `各${county ? '鄉鎮市區' : '縣市'}投開票所投票率箱形圖` });
+    for (let v = lo; v <= hi + 1e-9; v += (W < 480 ? .2 : .1)) svg.append(sv('line', { x1: X(v), x2: X(v), y1: top, y2: top + rows.length * rowH, stroke: 'var(--grid)' }), sv('text', { x: X(v), y: H - 4, 'text-anchor': 'middle' }, Math.round(v * 100) + '%'));
+    svg.append(sv('line', { x1: X(med), x2: X(med), y1: top, y2: top + rows.length * rowH, stroke: 'var(--ref)', 'stroke-dasharray': '4 3' }));
+    rows.forEach((r, i) => {
+      const y = top + i * rowH, cy = y + rowH / 2;
+      svg.append(sv('text', { x: left - 8, y: cy, dy: '0.35em', 'text-anchor': 'end', class: 'strong' }, r.g));
+      const g = sv('g');
+      g.append(sv('line', { x1: X(r.min), x2: X(r.max), y1: cy, y2: cy, stroke: 'var(--muted)' }),
+        sv('rect', { x: X(r.q1), y: y + 5, width: Math.max(1, X(r.q3) - X(r.q1)), height: rowH - 10, fill: 'var(--accent)', 'fill-opacity': .35, stroke: 'var(--accent)' }),
+        sv('line', { x1: X(r.med), x2: X(r.med), y1: y + 4, y2: y + rowH - 4, stroke: 'var(--fg)', 'stroke-width': 2 }),
+        sv('rect', { x: left, y, width: W - left - right, height: rowH, fill: 'transparent' }));
+      hover(g, tip, () => [r.g, `${fmt(r.n)} 所`, `中位數 ${pct(r.med)}%`, `中間一半 ${pct(r.q1)}～${pct(r.q3)}%`, `最低 ${pct(r.min)}%、最高 ${pct(r.max)}%`]);
+      svg.append(g);
+    });
+    box.prepend(svg, el('p', { class: 'src' }, `方框是中間一半的投開票所，粗線是中位數，細線延伸到最低與最高；虛線是${county || '全國'}中位數 ${pct(med)}%。依中位數由高到低排列。`));
+    return;
+  }
+  const step = .02, b0 = Math.floor(vs[0] / step), b1 = Math.floor(vs[vs.length - 1] / step);
+  const bins = Array.from({ length: b1 - b0 + 1 }, (_, i) => ({ lo: (b0 + i) * step, n: 0 }));
+  vs.forEach((v) => { bins[Math.floor(v / step) - b0].n++; });
+  const W = boxWidth(box), H = 260, m = { l: 44, r: 10, t: 16, b: 34 }, maxN = Math.max(...bins.map((b) => b.n));
+  const X = (v) => m.l + (v - bins[0].lo) / (bins.length * step) * (W - m.l - m.r), Y = (n) => H - m.b - n / maxN * (H - m.t - m.b);
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${typeLabel(t)}投開票所投票率分布直方圖` });
+  const yStep = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((s) => maxN / s <= 5) || 1000;
+  for (let v = 0; v <= maxN; v += yStep) svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: 'var(--grid)' }), sv('text', { x: m.l - 6, y: Y(v), dy: '0.35em', 'text-anchor': 'end' }, fmt(v)));
+  bins.forEach((b) => {
+    if (Math.round(b.lo * 100) % (W < 480 ? 20 : 10) === 0) svg.append(sv('text', { x: X(b.lo), y: H - m.b + 15, 'text-anchor': 'middle' }, Math.round(b.lo * 100) + '%'));
+    if (!b.n) return;
+    const r = sv('rect', { x: X(b.lo) + .5, y: Y(b.n), width: Math.max(1, X(b.lo + step) - X(b.lo) - 1), height: H - m.b - Y(b.n), fill: 'var(--accent)', 'fill-opacity': .8 });
+    hover(r, tip, () => [`投票率 ${Math.round(b.lo * 100)}～${Math.round((b.lo + step) * 100)}%`, `${fmt(b.n)} 個投開票所（${pct(b.n / st.length)}%）`]);
+    svg.append(r);
+  });
+  svg.append(sv('line', { x1: X(med), x2: X(med), y1: m.t - 6, y2: H - m.b, stroke: 'var(--fg)', 'stroke-dasharray': '4 3' }),
+    sv('text', { x: X(med) + 4, y: m.t - 2, class: 'strong' }, `中位數 ${pct(med)}%`),
+    sv('text', { x: (m.l + W - m.r) / 2, y: H - 3, 'text-anchor': 'middle' }, '投票率 →'));
+  box.prepend(svg);
+}
+
 // ===================== 地圖 =====================
 // 邊界為 TopoJSON（data/geo/towns.topo.json，scripts/build_geo.py 產生）；縣市界＝兩側屬不同縣市的鄉鎮共用邊界
 let GEO = null;
@@ -1695,7 +1788,7 @@ function drawMapTable() {
   })));
 }
 
-const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap, mapview: drawMap, lens: applyLens, compet: drawCompet })[p]();
+const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap, mapview: drawMap, lens: applyLens, compet: drawCompet, tdist: drawTurnoutDist })[p]();
 
 async function main() {
   try {
@@ -1743,6 +1836,10 @@ async function main() {
     $('cp-type').addEventListener('change', () => { cpAreas(); loadCompet(); });
     $('cp-area').addEventListener('change', loadCompet);
     loadCompet();
+    tdAreas();
+    $('td-type').addEventListener('change', drawTurnoutDist);
+    $('td-area').addEventListener('change', drawTurnoutDist);
+    drawTurnoutDist();
     fetch('data/geo/towns.topo.json').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then((t) => {
         GEO = decodeTopo(t);
@@ -1756,7 +1853,7 @@ async function main() {
         drawMap();
       })
       .catch((e) => { $('map-info').replaceChildren(el('span', { class: 'bad-mark' }, '邊界資料讀取失敗：' + e.message)); });
-    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); drawCompet(); }, 150); });
+    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); drawCompet(); drawTurnoutDist(); }, 150); });
   } catch (e) {
     const local = location.protocol === 'file:';
     $('status').className = 'status err';
