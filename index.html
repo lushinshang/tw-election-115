@@ -2360,6 +2360,16 @@ function showTab(id) { // 讀者點分頁：切換並把頁面捲回分頁列
   applyTab(id);
   if ($('theme-bar').getBoundingClientRect().top < 0 || scrollY > $('theme-bar').offsetTop) scrollTo({ top: Math.max(0, $('theme-bar').offsetTop - 8) });
 }
+// 鍵盤：Tab 移到分頁列後，←→ 換分頁、Home／End 到第一／最後一頁（WAI-ARIA tabs 的自動啟用模式）
+$('tabs').addEventListener('keydown', (e) => {
+  const tabs = tabsOf(THEME), i = tabs.indexOf(TAB);
+  const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+  if (j === undefined) return;
+  e.preventDefault();
+  const id = tabs[(j + tabs.length) % tabs.length];
+  showTab(id); writeHash();
+  $('tabs').querySelector(`[data-tab="${id}"]`).focus();
+});
 // 頁內連結（例「見資料檔案」「看加總」）：切到該分頁；目前主題沒有這個分頁就切到「全部」；data-target 指定分頁內要捲到的位置
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="#p-"]');
