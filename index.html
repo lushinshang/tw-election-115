@@ -13,9 +13,9 @@
     --accent: #355c96; --grid: #e9ecf1; --ref: #8891a2; --ok: #2e7d4f; --bad: #b3261e; --link: #2c5ca6;
     --yes: #257de0; --no: #dc3c3d;
     /* 政黨色：dataviz validate_palette --pairs all 淺／深色皆通過（一般視覺兩兩色差 ≥ 17、色盲模擬 ≥ 9.5，OKLab×100）；
-       國民黨、民進黨、民眾黨以明暗拉開；無黨籍與「其他政黨」另以色差 ≥ 18 挑選；--*-ink 是色塊上的文字色 */
+       國民黨、民進黨、民眾黨以明暗拉開；無黨籍與「其他政黨」另以色差 ≥ 18 挑選；色塊上的文字色由 pInk() 依對比自動挑 */
     --p-kmt: #034da8; --p-dpp: #097f23; --p-tpp: #31c8c9; --p-ind: #2e2e2e; --p-other: #eba0a5;
-    --p-x1: #c2367a; --p-x2: #9a5ae0; --p-tpp-ink: #0b0b0b; --p-ind-ink: #ffffff;
+    --p-x1: #c2367a; --p-x2: #9a5ae0;
     /* 分級色階（低→高，5 級）：validate_palette --ordinal 通過；藍＝數值／同意側，紅＝反向側 */
     --seq-1: #84b9f3; --seq-2: #519ced; --seq-3: #257de0; --seq-4: #1b64be; --seq-5: #0e3d7e;
     --neg-1: #f29191; --neg-2: #e96364; --neg-3: #dc3c3d; --neg-4: #b52a2b; --neg-5: #861d1e;
@@ -30,7 +30,7 @@
       --accent: #8eaee4; --grid: #252a34; --ref: #7c8595; --ok: #5cc48a; --bad: #f2867d; --link: #8fb4f0;
       --yes: #519ced; --no: #eb6263;
       --p-kmt: #105bbe; --p-dpp: #079f2b; --p-tpp: #2cb3b3; --p-ind: #dedede; --p-other: #645323;
-      --p-x1: #c2367a; --p-x2: #b06ee8; --p-tpp-ink: #0b0b0b; --p-ind-ink: #0b0b0b;
+      --p-x1: #c2367a; --p-x2: #b06ee8;
       --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #519ced; --seq-4: #84b9f3; --seq-5: #b6d5f8;
       --neg-1: #a62f30; --neg-2: #c93e3f; --neg-3: #eb6263; --neg-4: #f28f8f; --neg-5: #f8bfbf;
       --map-land: #2a3140; --map-line: #4d5768; --map-coast: #a3acbb;
@@ -42,7 +42,7 @@
     --accent: #8eaee4; --grid: #252a34; --ref: #7c8595; --ok: #5cc48a; --bad: #f2867d; --link: #8fb4f0;
     --yes: #519ced; --no: #eb6263;
     --p-kmt: #105bbe; --p-dpp: #079f2b; --p-tpp: #2cb3b3; --p-ind: #dedede; --p-other: #645323;
-    --p-x1: #c2367a; --p-x2: #b06ee8; --p-tpp-ink: #0b0b0b; --p-ind-ink: #0b0b0b;
+    --p-x1: #c2367a; --p-x2: #b06ee8;
     --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #519ced; --seq-4: #84b9f3; --seq-5: #b6d5f8;
     --neg-1: #a62f30; --neg-2: #c93e3f; --neg-3: #eb6263; --neg-4: #f28f8f; --neg-5: #f8bfbf;
     --map-land: #2a3140; --map-line: #4d5768; --map-coast: #a3acbb;
@@ -436,8 +436,14 @@ const pColor = (p) => {
   const i = MINOR.get(p);
   return i >= 0 ? `var(${EXTRA[i]})` : 'var(--p-other)';
 };
-// 色塊上的文字色：民眾黨青色、深色模式的無黨籍淺灰上要用深色字
-const pInk = (p) => (p === '台灣民眾黨' ? 'var(--p-tpp-ink)' : p === '無' ? 'var(--p-ind-ink)' : '#fff');
+// 色塊上的文字色：依目前主題下的實際底色，挑白字或深字中對比較高的（WCAG 對比公式）
+const lumOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+const contrastOf = (a, b) => { const [x, y] = [lumOf(a), lumOf(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+function pInk(p) {
+  const m = pColor(p).match(/var\((--[^)]+)\)/), hex = m ? getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() : '';
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return '#fff';
+  return contrastOf(hex, '#ffffff') >= contrastOf(hex, '#0b0b0b') ? '#fff' : '#0b0b0b';
+}
 const pLabel = (p) => (p === '無' ? '無黨籍' : p || '（原始表未填政黨）');
 const pGroup = (p) => (PARTY[p] ? p : '其他政黨');
 // 政黨圖例：同色的小黨合併成「其他政黨（N 黨）」
@@ -699,7 +705,7 @@ function drawRef() {
     const S = divScale(rows.map((r) => r.rate), .5); // 與地圖公投透鏡相同的分級
     hbars(box, rows, { value: (r) => r.rate, label: (r) => r.county, color: (r) => S.color(r.rate), text: (r) => pct(r.rate) + '%',
       tipLines, refAt: .5, ariaLabel: '公投第22案各縣市同意率長條圖，由高到低' });
-    box.append(classLegend(S.items((v) => pct(v) + '%')), el('p', { class: 'src' }, '同意 ÷ 有效票，由高到低；虛線為 50%。顏色依同意率分級，越深越高。'));
+    box.append(classLegend(S.items((v) => pct(v) + '%')), el('p', { class: 'src' }, '同意 ÷ 有效票，由高到低；虛線為 50%。顏色依同意率分級，對照圖例由左到右為低到高。'));
   } else if (v === 'diverge') {
     const W = boxWidth(box), rowH = 24, top = 20, axisH = 6, lab = 64;
     const H = top + rows.length * rowH + axisH, mid = lab + (W - lab) / 2, half = (W - lab) / 2 - 40;
@@ -1043,7 +1049,7 @@ function drawCmp() {
         const s = share(A, p);
         return s === null ? el('td', { class: 'r muted' }, '未推出')
           : el('td', { class: 'r', style: `background:color-mix(in srgb, ${pColor(p)} ${Math.round(s / max * 70)}%, transparent)` }, pct(s));
-      })))))), el('p', { class: 'src' }, '顏色越深，得票率越高。'));
+      })))))), el('p', { class: 'src' }, '顏色越接近該黨代表色，得票率越高。'));
   } else {
     box.prepend(table([['地區'], ['有效票', 1], ...ps.flatMap((p) => [[pLabel(p) + ' 得票', 1], [pLabel(p) + ' %', 1]])],
       rows.map((A) => [A.area, fmt(A.valid), ...ps.flatMap((p) => {
@@ -1300,7 +1306,7 @@ function drawCompet() {
   });
   svg.append(sv('text', { x: W - m.r, y: H - m.b + 15, 'text-anchor': 'end' }, '100'));
   svg.append(sv('text', { x: (m.l + W - m.r) / 2, y: H - 3, 'text-anchor': 'middle' }, '勝差（百分點）→'));
-  box.prepend(svg, classLegend(COMP_BANDS.items()), el('p', { class: 'src' }, `顏色依勝差分 5 段，越深越接近；另有 ${fmt(unc.length)} 個同額競選未畫入。`));
+  box.prepend(svg, classLegend(COMP_BANDS.items()), el('p', { class: 'src' }, `顏色依勝差分 5 段（對照圖例）；另有 ${fmt(unc.length)} 個同額競選未畫入。`));
 }
 
 // ===================== 投開票所投票率分布 =====================
@@ -1372,7 +1378,7 @@ function drawTurnoutDist() {
   svg.append(sv('line', { x1: X(med), x2: X(med), y1: m.t - 6, y2: H - m.b, stroke: 'var(--fg)', 'stroke-dasharray': '4 3' }),
     sv('text', { x: X(med) + 4, y: m.t - 2, class: 'strong' }, `中位數 ${pct(med)}%`),
     sv('text', { x: (m.l + W - m.r) / 2, y: H - 3, 'text-anchor': 'middle' }, '投票率 →'));
-  box.prepend(svg, classLegend(S.items((v) => pct(v) + '%')), el('p', { class: 'src' }, '顏色依投票率分 5 級（每級約占五分之一的投開票所），越深越高。'));
+  box.prepend(svg, classLegend(S.items((v) => pct(v) + '%')), el('p', { class: 'src' }, '顏色依投票率分 5 級（每級約占五分之一的投開票所），對照圖例由左到右為低到高。'));
 }
 
 // ===================== 地圖 =====================
@@ -1658,13 +1664,13 @@ const clsIdx = (v, C) => { let i = 0; while (i < C.br.length && v >= C.br[i]) i+
 const rampVar = (ramp, i, n) => `var(${ramp[n <= 1 ? ramp.length - 1 : Math.round(i * (ramp.length - 1) / (n - 1))]})`;
 const clsRange = (C, i) => [i ? C.br[i - 1] : C.lo, i < C.br.length ? C.br[i] : C.hi];
 const classLegend = (items) => el('div', { class: 'legend' }, ...items.map(([c, label]) => el('span', { class: 'num' }, el('span', { class: 'sw', style: `background:${c}` }), label)));
-// 競爭程度直方圖的固定分段（百分點）：5 以內激戰、5–10、10–20、20–40、40 以上懸殊；越接近越深
+// 競爭程度直方圖的固定分段（百分點）：5 以內激戰、5–10、10–20、20–40、40 以上懸殊；越接近用色階最強的一端
 const COMP_BANDS = (() => {
   const C = { br: [.05, .1, .2, .4], lo: 0, hi: 1, n: 5 }, names = ['激戰', '接近', '中等', '明顯', '懸殊'];
   return { color: (v) => rampVar(SEQ, 4 - clsIdx(v, C), 5),
     items: () => names.map((nm, i) => { const [a, b] = clsRange(C, i); return [rampVar(SEQ, 4 - i, 5), `${nm} ${Math.round(a * 100)}–${Math.round(b * 100)}`]; }) };
 })();
-// 單向色階：rev＝true 時數值越小顏色越深（例：勝差越小越激烈）
+// 單向色階：rev＝true 時數值越小越用色階最強的一端（例：勝差越小越激烈）；淺色模式最強＝最深，深色模式最強＝最亮
 function seqScale(vals, rev = false) {
   const C = classify(vals);
   if (!C) return { color: () => 'var(--map-land)', items: () => [] };
@@ -1704,7 +1710,7 @@ const candTop = (cands, votesOf) => [...cands].map((k) => ({ ...k, v: votesOf(k)
 
 const LENSES = {
   ref: {
-    desc: '公投第22案同意率（同意 ÷ 有效票）。以 50% 為分界：藍＝同意較多，橘＝不同意較多，越深差距越大。',
+    desc: '公投第22案同意率（同意 ÷ 有效票）。以 50% 為分界：藍＝同意較多，紅＝不同意較多，兩側再依數值分級，對照下方圖例。',
     opts: [],
     async compute(level) {
       const values = new Map();
@@ -1723,7 +1729,7 @@ const LENSES = {
           return [`同意 ${fmt(a)}、不同意 ${fmt(d)}、有效票 ${fmt(v)}`, `同意率 ${pct(a / v, 2)}%（Σ同意 ÷ Σ有效票）`,
             el('span', {}, `同意票占投票權人 ${pct(a / e, 2)}%，門檻 25%　`, el('span', { class: 'pill ' + (a > d && a >= e / 4 ? 'ok' : 'no') }, a > d && a >= e / 4 ? '這些地區合計達門檻' : '這些地區合計未達門檻'))];
         },
-        legend: { classes: S.items((v) => pct(v) + '%'), note: '藍＝同意多於不同意、紅＝不同意較多，顏色越深差距越大；分級依各地區實際數值切分' } };
+        legend: { classes: S.items((v) => pct(v) + '%'), note: '藍＝同意多於不同意、紅＝不同意較多；由左到右為同意率由低到高，分級依各地區實際數值切分' } };
     },
   },
   win: {
@@ -1767,7 +1773,7 @@ const LENSES = {
     },
   },
   party: {
-    desc: '某政黨的得票率（該黨所有候選人得票 ÷ 有效票），越深越高。斜線＝該黨在這裡沒有推出候選人，不是 0%。',
+    desc: '某政黨的得票率（該黨所有候選人得票 ÷ 有效票），依數值分級上色、對照下方圖例。斜線＝該黨在這裡沒有推出候選人，不是 0%。',
     opts: ['type', 'party'], types: ['3-1', '3-2', '3-3', '3-4', '3-5'],
     async compute(level) {
       const t = $('lens-type').value;
@@ -1787,11 +1793,11 @@ const LENSES = {
           return [ran.length ? `${pLabel(p)}（${typeLabel(t)}）得票 ${fmt(vo)} ÷ 有效票 ${fmt(va)} ＝ ${pct(vo / va, 2)}%（${ran.length} 個地區）` : `${pLabel(p)}在選取的地區都沒有推出候選人`,
             ...(out.length ? [`未計入（未推出候選人）${out.length} 個：${out.map((r) => r.name).join('、')}`] : [])];
         },
-        legend: { classes: S.items((v) => pct(v) + '%'), note: '越深得票率越高', hatch: '未推出候選人' }, missing: `沒有${typeLabel(t)}選舉` };
+        legend: { classes: S.items((v) => pct(v) + '%'), note: '由左到右為得票率由低到高', hatch: '未推出候選人' }, missing: `沒有${typeLabel(t)}選舉` };
     },
   },
   comp: {
-    desc: '競爭程度＝第一名減第二名的得票差（占有效票的百分點），越深越接近。多個選區的地區取勝差中位數；全部同額競選的地區用斜線。',
+    desc: '競爭程度＝第一名減第二名的得票差（占有效票的百分點），依數值分級上色、對照下方圖例。多個選區的地區取勝差中位數；全部同額競選的地區用斜線。',
     opts: ['type'], types: ['3-1', '3-3', '3-5'],
     async compute(level) {
       const t = $('lens-type').value, races = await racesOf(t), values = new Map(), groups = new Map();
@@ -1818,11 +1824,11 @@ const LENSES = {
           const ms = recs.flatMap((r) => r.raw.m), u = recs.reduce((x, r) => x + r.raw.u, 0);
           return [`${typeLabel(t)}：有競爭 ${ms.length} 席、同額競選 ${u} 席`, ...(ms.length ? [`勝差中位數 ${pct(median(ms))} 個百分點，最接近 ${pct(Math.min(...ms))}、最懸殊 ${pct(Math.max(...ms))}`] : [])];
         },
-        legend: { classes: S.items((v) => pct(v)), note: '勝差（百分點），越深越接近', hatch: '全部同額競選' }, missing: `沒有${typeLabel(t)}選舉`, asc: true };
+        legend: { classes: S.items((v) => pct(v)), note: '勝差（百分點），由左到右為最接近到差距最大', hatch: '全部同額競選' }, missing: `沒有${typeLabel(t)}選舉`, asc: true };
     },
   },
   turn: {
-    desc: '投票率＝投票數 ÷ 選舉人數（公投為投票權人數），越深越高；色階依目前地圖上的最低到最高值。',
+    desc: '投票率＝投票數 ÷ 選舉人數（公投為投票權人數），依目前地圖上各地區的數值分級上色、對照下方圖例。',
     opts: ['type'], types: ['3-1', 'ref'],
     async compute(level) {
       const t = $('lens-type').value, values = new Map();
@@ -1840,11 +1846,11 @@ const LENSES = {
           const c = recs.reduce((x, r) => x + r.raw.cast, 0), e = recs.reduce((x, r) => x + r.raw.electors, 0);
           return [`${typeLabel(t)}：投票數 ${fmt(c)} ÷ ${t === 'ref' ? '投票權人' : '選舉人數'} ${fmt(e)} ＝ 投票率 ${pct(c / e, 2)}%`];
         },
-        legend: { classes: S.items((v) => pct(v) + '%'), note: '越深投票率越高' } };
+        legend: { classes: S.items((v) => pct(v) + '%'), note: '由左到右為投票率由低到高' } };
     },
   },
   split: {
-    desc: '同一政黨在兩種選舉的得票率差（選舉 B − 選舉 A，百分點）。藍＝B 較高，橘＝A 較高；斜線＝有一種選舉沒有推出候選人。',
+    desc: '同一政黨在兩種選舉的得票率差（選舉 B − 選舉 A，百分點）。藍＝B 較高，紅＝A 較高，兩側再依差距分級、對照下方圖例；斜線＝有一種選舉沒有推出候選人。',
     opts: ['party', 'ab'],
     async compute(level) {
       const a = $('lens-a').value, b = $('lens-b').value;
@@ -2063,6 +2069,7 @@ $('themes').replaceChildren(...THEMES.map(([key, label, rec]) => {
   return b;
 }));
 addEventListener('hashchange', () => routeHash(false));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => redrawAll());
 routeHash(false);
 main().then(() => { if (location.hash) routeHash(false); });
 </script>
