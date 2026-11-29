@@ -149,11 +149,13 @@
     display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--line); min-width: 0; }
   body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 21; background: var(--bg); }
   .themes { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; align-self: flex-start; scrollbar-width: none; }
-  .themes::-webkit-scrollbar, .shortcuts::-webkit-scrollbar { display: none; }
+  .themes::-webkit-scrollbar, .tabs::-webkit-scrollbar { display: none; }
   .themes button { white-space: nowrap; font-size: 14px; padding: 6px 14px; }
-  .shortcuts { display: flex; gap: 4px 14px; overflow-x: auto; white-space: nowrap; font-size: 13px; scrollbar-width: none; }
-  .shortcuts a { color: var(--muted); text-decoration: none; padding: 2px 0; }
-  .shortcuts a:hover { color: var(--fg); text-decoration: underline; }
+  .tabs { display: flex; gap: 2px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; margin-bottom: -9px; }
+  .tabs button { font: inherit; font-size: 14px; color: var(--muted); background: none; border: 0; border-bottom: 3px solid transparent; padding: 6px 10px 7px; cursor: pointer; flex: none; }
+  .tabs button:hover { color: var(--fg); }
+  .tabs button[aria-selected="true"] { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
+  .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .wrap > section, .wrap > .tiles { scroll-margin-top: 104px; }
   .box:empty { min-height: 160px; background: linear-gradient(90deg, var(--panel) 0%, var(--grid) 50%, var(--panel) 100%) 0 0 / 200% 100%; }
   @media (prefers-reduced-motion: no-preference) { .box:empty { animation: shimmer 1.4s ease-in-out infinite; } }
@@ -195,7 +197,7 @@
 
   <nav class="theme-bar" id="theme-bar" aria-label="主題">
     <div class="views themes" id="themes" role="group" aria-label="主題透鏡"></div>
-    <div class="shortcuts" id="shortcuts" aria-label="本主題的區塊"></div>
+    <div class="tabs" id="tabs" role="tablist" aria-label="本主題的分頁"></div>
     <div class="sel-bar" id="sel-bar" role="status" hidden></div>
   </nav>
 
@@ -394,7 +396,7 @@
 
   <section class="panel" id="p-files">
     <h2>資料檔案</h2>
-    <p class="muted">原始 xls／xlsx 逐分頁轉成 CSV，內容未經計算。清單：<a href="data/manifest.json">data/manifest.json</a>；轉檔程式：<code>scripts/build.py</code>。</p>
+    <p class="muted">每個 CSV 是中選會原始 xls／xlsx 的一個分頁另存而成，數字與原檔逐格相同，沒有增刪或改寫；頁面上的合計與比率，都是開啟時由這些票數算出。清單：<a href="data/manifest.json">data/manifest.json</a>；轉檔程式：<code>scripts/build.py</code>。</p>
     <div id="files-box"></div>
   </section>
 
@@ -2336,19 +2338,46 @@ function redrawAll() {
   drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); drawCompet(); drawTurnoutDist(); drawExplore();
 }
 const themeSections = (key) => THEMES.find((x) => x[0] === key)[3] || ALL_SECTIONS;
+// ---- 分頁：一次只顯示一個區塊。摘要（kpis）不單獨成頁，只在含摘要的主題的第一個分頁上方出現 ----
+const tabsOf = (key) => [...themeSections(key).filter((id) => id !== 'kpis'), 'p-files'];
+const SECTION_DRAW = { 'p-mayor': () => drawMayor(), 'p-ref': () => drawRef(), 'p-map': () => drawMap(), 'p-cand': () => drawCand(), 'p-local': () => drawLocal(),
+  'p-compet': () => drawCompet(), 'p-turnout': () => drawTurnoutDist(), 'p-compare': () => drawCmp(), 'p-split': () => drawSplit(), 'p-xref': () => drawXref(), 'p-explore': () => drawExplore() };
+const LAST_TAB = {};
+let TAB = null;
+function applyTab(id) {
+  const tabs = tabsOf(THEME);
+  if (!tabs.includes(id)) id = LAST_TAB[THEME] && tabs.includes(LAST_TAB[THEME]) ? LAST_TAB[THEME] : tabs[0];
+  const changed = TAB !== id;
+  TAB = id; LAST_TAB[THEME] = id;
+  const withKpis = themeSections(THEME).includes('kpis') && id === tabs[0];
+  [...ALL_SECTIONS, 'p-files'].forEach((s) => { $(s).hidden = !(s === id || (s === 'kpis' && withKpis)); });
+  $('tabs').querySelectorAll('[role=tab]').forEach((b) => { const on = b.dataset.tab === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+  $('tabs').querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // 區塊顯示出來後才量得到寬度，所以下一個畫格再重畫（隱藏時畫的圖寬度不對）
+  if (changed && DATA_READY && SECTION_DRAW[id]) requestAnimationFrame(SECTION_DRAW[id]);
+}
+function showTab(id) { // 讀者點分頁：切換並把頁面捲回分頁列
+  applyTab(id);
+  if ($('theme-bar').getBoundingClientRect().top < 0 || scrollY > $('theme-bar').offsetTop) scrollTo({ top: Math.max(0, $('theme-bar').offsetTop - 8) });
+}
 
-function applyTheme(key) {
+function applyTheme(key, tab) {
   const th = THEMES.find((x) => x[0] === key) || THEMES[0], changed = THEME !== th[0];
   THEME = th[0];
   const show = themeSections(THEME);
-  ALL_SECTIONS.forEach((id) => { const e = $(id); e.hidden = !show.includes(id); e.style.order = show.includes(id) ? 10 + show.indexOf(id) : ''; });
+  ALL_SECTIONS.forEach((id) => { $(id).style.order = show.includes(id) ? 10 + show.indexOf(id) : ''; });
   document.querySelectorAll('#themes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === THEME)));
-  $('shortcuts').replaceChildren(...[...show, 'p-files'].map((id) => el('a', { href: '#' + id }, SECTION_NAME[id])));
   if (changed) {
+    $('tabs').replaceChildren(...tabsOf(THEME).map((id) => {
+      const b = el('button', { type: 'button', role: 'tab', 'data-tab': id, 'aria-controls': id, 'aria-selected': 'false', tabindex: '-1' }, SECTION_NAME[id]);
+      b.addEventListener('click', () => { showTab(id); writeHash(); });
+      return b;
+    }));
+    TAB = null;
     if (GEO) { if (view.lens !== th[4]) setView('lens', th[4]); } else view.lens = th[4];
     if (THEME === 'referendum' && $('td-type').value !== 'ref') $('td-type').value = 'ref';
-    requestAnimationFrame(redrawAll); // 區塊顯示出來後才量得到寬度
   }
+  applyTab(tab);
 }
 
 // 網址格式：#名稱[&sel=鍵1,鍵2]。名稱＝主題或區塊錨點；鍵是 lensKey（各自 encodeURIComponent，所以「|」寫成 %7C）
@@ -2368,9 +2397,8 @@ function routeHash(scroll) {
   const { name: h, sel } = parseHash();
   if (THEMES.some((x) => x[0] === h)) { applyTheme(h); if (scroll) scrollTo({ top: 0 }); }
   else if (h && (ALL_SECTIONS.includes(h) || h === 'p-files')) {
-    if (h !== 'p-files' && !themeSections(THEME || 'overview').includes(h)) applyTheme('all');
-    else if (!THEME) applyTheme('overview');
-    requestAnimationFrame(() => $(h)?.scrollIntoView());
+    const id = h === 'kpis' ? tabsOf(THEME || 'overview')[0] : h;
+    applyTheme(tabsOf(THEME || 'overview').includes(id) ? THEME || 'overview' : 'all', id);
   } else if (!THEME) applyTheme('overview');
   // 網址帶 sel 就還原選取；沒帶（例如點區塊捷徑）就維持目前選取
   if (sel) { SEL.clear(); sel.forEach((k) => SEL.add(k)); selChanged(); }
