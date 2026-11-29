@@ -13,6 +13,7 @@
     --yes: #3b6fb6; --no: #c2703a;
     --p-kmt: #2b5bb5; --p-dpp: #1f8a4c; --p-tpp: #1a9e9e; --p-ind: #8a8f98; --p-other: #b0874a;
     --p-x1: #8a4fb8; --p-x2: #c2477f; --p-x3: #6f7d1f; --p-x4: #a3522c; --p-x5: #3f6f8f;
+    --map-land: #e2e7ef; --map-hover: #b7c8e6; --map-line: #9aa3b3; --map-coast: #4b5567;
     --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
     --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
     color-scheme: light;
@@ -24,6 +25,7 @@
       --yes: #6f9fe0; --no: #e59a64;
       --p-kmt: #5b8bea; --p-dpp: #43b874; --p-tpp: #3cc6c6; --p-ind: #9ba1ab; --p-other: #d1a868;
       --p-x1: #b98ae3; --p-x2: #e67fae; --p-x3: #b2c25a; --p-x4: #e08b62; --p-x5: #7fb0d1;
+      --map-land: #2a3140; --map-hover: #42557a; --map-line: #4d5768; --map-coast: #a3acbb;
       color-scheme: dark;
     }
   }
@@ -33,6 +35,7 @@
     --yes: #6f9fe0; --no: #e59a64;
     --p-kmt: #5b8bea; --p-dpp: #43b874; --p-tpp: #3cc6c6; --p-ind: #9ba1ab; --p-other: #d1a868;
     --p-x1: #b98ae3; --p-x2: #e67fae; --p-x3: #b2c25a; --p-x4: #e08b62; --p-x5: #7fb0d1;
+    --map-land: #2a3140; --map-hover: #42557a; --map-line: #4d5768; --map-coast: #a3acbb;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
@@ -95,6 +98,15 @@
   .pp small { color: var(--muted); font-variant-numeric: tabular-nums; }
   .pp input { margin: 0 2px 0 0; accent-color: var(--accent); }
   .pp .sw { margin-right: 0; }
+  .map-box { padding: 10px; }
+  .map-svg .tw { fill: var(--map-land); transition: fill .12s; }
+  .map-svg .tw.hot, .map-svg .cg.hot .tw { fill: var(--map-hover); }
+  .map-svg .mesh-town { fill: none; stroke: var(--map-line); stroke-width: .5; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .map-svg .mesh-county { fill: none; stroke: var(--map-coast); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .map-svg .mesh-coast { fill: none; stroke: var(--map-coast); stroke-width: .8; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .map-svg .inset-frame { fill: none; stroke: var(--line); }
+  .map-svg text.inset-label { fill: var(--muted); font-size: 11px; }
+  @media (prefers-reduced-motion: reduce) { .map-svg .tw { transition: none; } }
   footer { color: var(--muted); font-size: 13px; line-height: 1.8; border-top: 1px solid var(--line); padding-top: 16px; }
   footer ul { padding-left: 1.2em; margin: 6px 0 0; }
 </style>
@@ -127,6 +139,16 @@
     </div>
     <div class="box" id="ref-box"></div>
     <p class="src">依據：22 縣市「全國性公民投票第22案」原始 CSV，見<a href="#p-files">資料檔案</a>。</p>
+  </section>
+
+  <section class="panel" id="p-map">
+    <div class="panel-head">
+      <h2>地圖</h2>
+      <div class="views" role="group" aria-label="地圖層級" data-panel="map"></div>
+    </div>
+    <p class="src" id="map-info">讀取邊界資料中…</p>
+    <div class="box map-box" id="map-box"></div>
+    <p class="src">邊界：內政部國土測繪中心「鄉鎮市區界線（TWD97經緯度）」114/03/18 版（<a href="https://data.gov.tw/dataset/7441" target="_blank" rel="noopener">政府資料開放平臺</a>），依政府資料開放授權條款第 1 版使用；縣市界由鄉鎮的共用邊界推得。東沙、南沙（高雄市旗津區）與釣魚臺列嶼（宜蘭縣頭城鎮）離本島太遠，沒有畫出。</p>
   </section>
 
   <section class="panel" id="p-cand">
@@ -347,8 +369,9 @@ const VIEWS = {
   cmp: [['dot', '點圖', true], ['bars', '分組長條'], ['heat', '熱度表'], ['table', '表格']],
   split: [['dumbbell', '啞鈴圖', true], ['diff', '差距長條'], ['table', '表格']],
   xref: [['scatter', '散布圖', true], ['table', '表格']],
+  map: [['county', '縣市', true], ['town', '鄉鎮市區']],
 };
-const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter' };
+const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county' };
 function setupViews(onChange) {
   document.querySelectorAll('.views').forEach((g) => {
     const p = g.dataset.panel;
@@ -1021,7 +1044,104 @@ function drawXref() {
     el('p', { class: 'src' }, `虛線為趨勢線。${labelled.size < N ? `只標出離趨勢線最遠的 ${labelled.size} 個地區，其餘點一下可看名稱。` : ''}`));
 }
 
-const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref })[p]();
+// ===================== 地圖 =====================
+// 邊界為 TopoJSON（data/geo/towns.topo.json，scripts/build_geo.py 產生）；縣市界＝兩側屬不同縣市的鄉鎮共用邊界
+let GEO = null;
+const INSETS = ['連江縣', '金門縣', '澎湖縣'];
+const KX = Math.cos(23.7 * Math.PI / 180); // 簡易等距投影：經度乘上臺灣中部緯度的 cos
+
+function decodeTopo(t) {
+  const [sx, sy] = t.transform.scale, [tx, ty] = t.transform.translate;
+  const arcs = t.arcs.map((a) => { let x = 0, y = 0; return a.map(([dx, dy]) => { x += dx; y += dy; return [(x * sx + tx) * KX, -(y * sy + ty)]; }); });
+  const ringPts = (r) => r.flatMap((i, k) => { const p = i >= 0 ? arcs[i] : arcs[~i].slice().reverse(); return k ? p.slice(1) : p; });
+  const towns = t.objects.towns.geometries.map((g) => {
+    const polys = g.type === 'MultiPolygon' ? g.arcs : [g.arcs];
+    return { ...g.properties, rings: polys.flatMap((p) => p.map(ringPts)), arcIds: polys.flat(2).map((i) => (i >= 0 ? i : ~i)) };
+  });
+  const owners = arcs.map(() => []);
+  towns.forEach((tw, k) => tw.arcIds.forEach((i) => owners[i].push(k)));
+  return { arcs, towns, owners };
+}
+
+// 版面：右側本島；左欄由上而下為連江、金門、烏坵、澎湖插圖框
+// 烏坵鄉（金門縣）距金門本島約 130 公里，放進金門框會把金門縮得太小，所以獨立一框
+const INSET_ROWS = [['連江縣', '連江縣', .3], ['金門縣', '金門縣', .3], ['烏坵', '金門縣烏坵鄉', .12], ['澎湖縣', '澎湖縣', .28]];
+const frameOf = (t) => (t.county === '金門縣' && t.town === '烏坵鄉' ? '烏坵' : INSETS.includes(t.county) ? t.county : 'main');
+function mapLayout(W) {
+  const H = Math.round(Math.min(860, Math.max(420, W * 1.2)));
+  const colW = Math.round(W * 0.3), gap = 8, avail = H - gap * (INSET_ROWS.length - 1);
+  const frames = { main: { x: colW + gap, y: 0, w: W - colW - gap, h: H, pad: 6 } };
+  let y = 0;
+  INSET_ROWS.forEach(([key, label, share]) => {
+    frames[key] = { x: 0, y, w: colW, h: avail * share, pad: 8, inset: true, label };
+    y += avail * share + gap;
+  });
+  return { W, H, frames };
+}
+
+function frameProjector(fr, pts) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  pts.forEach(([x, y]) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; });
+  const s = Math.min((fr.w - fr.pad * 2) / (x1 - x0), (fr.h - fr.pad * 2 - (fr.inset ? 14 : 0)) / (y1 - y0));
+  const ox = fr.x + (fr.w - (x1 - x0) * s) / 2, oy = fr.y + (fr.inset ? 14 : 0) + (fr.h - (fr.inset ? 14 : 0) - (y1 - y0) * s) / 2;
+  return ([x, y]) => [Math.round((ox + (x - x0) * s) * 10) / 10, Math.round((oy + (y - y0) * s) * 10) / 10];
+}
+
+function drawMap() {
+  const box = $('map-box');
+  if (!GEO) return;
+  box.replaceChildren();
+  const level = view.map;
+  const L = mapLayout(boxWidth(box));
+  const proj = {};
+  Object.keys(L.frames).forEach((f) => {
+    const pts = GEO.towns.filter((t) => frameOf(t) === f).flatMap((t) => t.rings.flat());
+    proj[f] = frameProjector(L.frames[f], pts);
+  });
+  const svg = sv('svg', { viewBox: `0 0 ${L.W} ${L.H}`, role: 'img', class: 'map-svg',
+    'aria-label': level === 'county' ? '臺灣 22 縣市地圖' : '臺灣 368 鄉鎮市區地圖' });
+  Object.values(L.frames).filter((fr) => fr.inset).forEach((fr) => {
+    svg.append(sv('rect', { x: fr.x + .5, y: fr.y + .5, width: fr.w - 1, height: fr.h - 1, rx: 4, class: 'inset-frame' }),
+      sv('text', { x: fr.x + 6, y: fr.y + 13, class: 'inset-label' }, fr.label));
+  });
+  const tip = tooltip(box);
+  const groups = new Map();
+  GEO.towns.forEach((t) => {
+    const p = proj[frameOf(t)];
+    const d = t.rings.map((r) => 'M' + r.map((pt) => p(pt).join(' ')).join('L') + 'Z').join('');
+    if (!groups.has(t.county)) groups.set(t.county, sv('g', { class: 'cg' }));
+    const path = sv('path', { d, class: 'tw', 'fill-rule': 'evenodd' });
+    const lines = () => (level === 'county'
+      ? [t.county, `${GEO.towns.filter((x) => x.county === t.county).length} 個鄉鎮市區`]
+      : [`${t.county}${t.town}`, `代碼 ${t.code}`]);
+    path.addEventListener('pointermove', (e) => {
+      (level === 'county' ? groups.get(t.county) : path).classList.add('hot');
+      tip.show(e, ...lines());
+    });
+    path.addEventListener('pointerleave', (e) => {
+      (level === 'county' ? groups.get(t.county) : path).classList.remove('hot');
+      if (e.pointerType === 'mouse') tip.hide();
+    });
+    groups.get(t.county).append(path);
+  });
+  svg.append(...groups.values());
+  // 邊界線：海岸線、縣市界一律畫；鄉鎮界只在鄉鎮層級畫
+  const mesh = (pred) => GEO.arcs.map((a, i) => {
+    const o = GEO.owners[i]; if (!pred(o)) return '';
+    const p = proj[frameOf(GEO.towns[o[0]])];
+    return 'M' + a.map((pt) => p(pt).join(' ')).join('L');
+  }).join('');
+  const cty = (k) => GEO.towns[k].county;
+  if (level === 'town') svg.append(sv('path', { d: mesh((o) => o.length === 2 && cty(o[0]) === cty(o[1])), class: 'mesh-town' }));
+  svg.append(sv('path', { d: mesh((o) => o.length === 2 && cty(o[0]) !== cty(o[1])), class: 'mesh-county' }));
+  svg.append(sv('path', { d: mesh((o) => o.length === 1), class: 'mesh-coast' }));
+  svg.addEventListener('click', (e) => { if (e.target === svg) tip.hide(); });
+  box.prepend(svg);
+  const nCounty = new Set(GEO.towns.map((t) => t.county)).size;
+  $('map-info').textContent = level === 'county' ? `${nCounty} 個縣市。指向或點一下地區可看名稱。` : `${GEO.towns.length} 個鄉鎮市區。指向或點一下地區可看名稱。`;
+}
+
+const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap })[p]();
 
 async function main() {
   try {
@@ -1065,7 +1185,10 @@ async function main() {
     $('xr-area').addEventListener('change', loadXref);
     $('xr-party').addEventListener('change', drawXref);
     loadXref();
-    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); }, 150); });
+    fetch('data/geo/towns.topo.json').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((t) => { GEO = decodeTopo(t); drawMap(); })
+      .catch((e) => { $('map-info').replaceChildren(el('span', { class: 'bad-mark' }, '邊界資料讀取失敗：' + e.message)); });
+    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); }, 150); });
   } catch (e) {
     const local = location.protocol === 'file:';
     $('status').className = 'status err';
