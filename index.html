@@ -1901,13 +1901,13 @@ onSel(() => {
   if (!SEL.size) return;
   const clear = el('button', { type: 'button', class: 'btn-lite' }, '清除');
   clear.addEventListener('click', clearSel);
-  const go = el('a', { href: '#p-map' }, '看加總');
+  const go = el('a', { href: '#p-map', 'data-target': 'map-sum' }, '看加總');
   $('sel-bar').replaceChildren(el('b', {}, `已選 ${SEL.size} 個地區`), el('span', { class: 'sel-names' }, [...SEL].map(selName).join('、')), go, clear);
 });
 
 // 開啟「資料檔案」中該縣市的清單
 function filesLink(county, text) {
-  const a = el('a', { href: '#p-files' }, text);
+  const a = el('a', { href: '#p-files', 'data-target': 'files-' + county }, text);
   a.addEventListener('click', () => { const d = document.getElementById('files-' + county); if (d) d.open = true; });
   return a;
 }
@@ -2360,6 +2360,18 @@ function showTab(id) { // 讀者點分頁：切換並把頁面捲回分頁列
   applyTab(id);
   if ($('theme-bar').getBoundingClientRect().top < 0 || scrollY > $('theme-bar').offsetTop) scrollTo({ top: Math.max(0, $('theme-bar').offsetTop - 8) });
 }
+// 頁內連結（例「見資料檔案」「看加總」）：切到該分頁；目前主題沒有這個分頁就切到「全部」；data-target 指定分頁內要捲到的位置
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#p-"]');
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  const id = a.getAttribute('href').slice(1);
+  if (![...ALL_SECTIONS, 'p-files'].includes(id)) return;
+  e.preventDefault();
+  if (!tabsOf(THEME || 'overview').includes(id)) applyTheme('all', id);
+  showTab(id); writeHash();
+  const t = a.dataset.target && document.getElementById(a.dataset.target);
+  if (t) requestAnimationFrame(() => t.scrollIntoView({ block: 'center' }));
+});
 
 function applyTheme(key, tab) {
   const th = THEMES.find((x) => x[0] === key) || THEMES[0], changed = THEME !== th[0];
