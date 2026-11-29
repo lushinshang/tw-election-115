@@ -12,6 +12,7 @@
     --accent: #355c96; --grid: #e9ecf1; --ref: #8891a2; --ok: #2e7d4f; --bad: #b3261e; --link: #2c5ca6;
     --yes: #3b6fb6; --no: #c2703a;
     --p-kmt: #2b5bb5; --p-dpp: #1f8a4c; --p-tpp: #1a9e9e; --p-ind: #8a8f98; --p-other: #b0874a;
+    --p-x1: #8a4fb8; --p-x2: #c2477f; --p-x3: #6f7d1f; --p-x4: #a3522c; --p-x5: #3f6f8f;
     --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
     --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
     color-scheme: light;
@@ -22,6 +23,7 @@
       --accent: #8eaee4; --grid: #252a34; --ref: #7c8595; --ok: #5cc48a; --bad: #f2867d; --link: #8fb4f0;
       --yes: #6f9fe0; --no: #e59a64;
       --p-kmt: #5b8bea; --p-dpp: #43b874; --p-tpp: #3cc6c6; --p-ind: #9ba1ab; --p-other: #d1a868;
+      --p-x1: #b98ae3; --p-x2: #e67fae; --p-x3: #b2c25a; --p-x4: #e08b62; --p-x5: #7fb0d1;
       color-scheme: dark;
     }
   }
@@ -30,6 +32,7 @@
     --accent: #8eaee4; --grid: #252a34; --ref: #7c8595; --ok: #5cc48a; --bad: #f2867d; --link: #8fb4f0;
     --yes: #6f9fe0; --no: #e59a64;
     --p-kmt: #5b8bea; --p-dpp: #43b874; --p-tpp: #3cc6c6; --p-ind: #9ba1ab; --p-other: #d1a868;
+    --p-x1: #b98ae3; --p-x2: #e67fae; --p-x3: #b2c25a; --p-x4: #e08b62; --p-x5: #7fb0d1;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
@@ -81,10 +84,17 @@
   .r { text-align: right; font-variant-numeric: tabular-nums; }
   .pdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
   select { font: inherit; font-size: 14px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
-  .ok-mark { color: var(--ok); } .bad-mark { color: var(--bad); }
+  .bad-mark { color: var(--bad); }
   details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
   details summary { cursor: pointer; font-size: 14px; }
   details .tablewrap { margin-top: 8px; }
+  .ctrls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+  .ctrls select { max-width: 100%; }
+  .parties { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+  .pp { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; padding: 3px 10px 3px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); cursor: pointer; }
+  .pp small { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pp input { margin: 0 2px 0 0; accent-color: var(--accent); }
+  .pp .sw { margin-right: 0; }
   footer { color: var(--muted); font-size: 13px; line-height: 1.8; border-top: 1px solid var(--line); padding-top: 16px; }
   footer ul { padding-left: 1.2em; margin: 6px 0 0; }
 </style>
@@ -155,10 +165,58 @@
     <p class="src">議員與民代為多席次選舉，原始表不含應選名額，這裡只依得票排序，不判定當選。直轄市的鄉鎮市長、民代只有原住民區；基隆、新竹市、嘉義市、臺北、臺南沒有這兩類。</p>
   </section>
 
-  <section class="panel" id="p-check">
-    <h2>資料自洽檢查</h2>
-    <p class="muted">每縣市由投開票所列重新加總，與表內的小計、總計比對；候選人得票加總須等於有效票。</p>
-    <div class="box tablewrap" id="check-box"></div>
+  <section class="panel" id="p-compare">
+    <div class="panel-head">
+      <h2>政黨得票比較</h2>
+      <div class="views" role="group" aria-label="圖表類型" data-panel="cmp"></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <label class="muted" for="cmp-type">選舉</label>
+      <select id="cmp-type">
+        <option value="3-1">縣市長</option>
+        <option value="3-2">縣市議員</option>
+        <option value="3-3">鄉鎮市長／原住民區長</option>
+        <option value="3-4">鄉鎮市民代表／原住民區民代表</option>
+        <option value="3-5">村里長</option>
+      </select>
+      <label class="muted" for="cmp-area">地區</label>
+      <select id="cmp-area"></select>
+    </div>
+    <div class="parties" id="cmp-parties" role="group" aria-label="政黨"></div>
+    <p class="src" id="cmp-info"></p>
+    <div class="box" id="cmp-box"></div>
+    <p class="src">得票率 = 該黨所有候選人得票 ÷ 該地區有效票。該黨在某地區沒有推出候選人時不畫點，表格標「未推出」，和得票 0 不同。</p>
+  </section>
+
+  <section class="panel" id="p-split">
+    <div class="panel-head">
+      <h2>選票分裂：同一政黨在兩種選舉的得票率</h2>
+      <div class="views" role="group" aria-label="圖表類型" data-panel="split"></div>
+    </div>
+    <div class="ctrls">
+      <label class="muted" for="sp-party">政黨</label><select id="sp-party"></select>
+      <label class="muted" for="sp-a">選舉 A</label><select id="sp-a"></select>
+      <label class="muted" for="sp-b">選舉 B</label><select id="sp-b"></select>
+      <label class="muted" for="sp-area">地區</label><select id="sp-area"></select>
+    </div>
+    <p class="src" id="sp-info"></p>
+    <div class="box" id="sp-box"></div>
+    <p class="src">只列出該黨在兩種選舉都有推出候選人的地區。差距大，表示同一批選民在兩種選舉投給這個政黨的比例不同；這是地區層級的比較，不代表個別選民的投票行為。</p>
+  </section>
+
+  <section class="panel" id="p-xref">
+    <div class="panel-head">
+      <h2>公投同意率與政黨得票率</h2>
+      <div class="views" role="group" aria-label="圖表類型" data-panel="xref"></div>
+    </div>
+    <div class="ctrls">
+      <label class="muted" for="xr-party">政黨</label><select id="xr-party"></select>
+      <label class="muted" for="xr-type">選舉</label><select id="xr-type"></select>
+      <label class="muted" for="xr-area">地區</label><select id="xr-area"></select>
+    </div>
+    <p class="src" id="xr-info"></p>
+    <div class="box" id="xr-box"></div>
+    <p class="src">每個點是一個地區：橫軸為該黨得票率，縱軸為公投第22案同意率（同意 ÷ 有效票）。相關不等於因果；地區層級的關係也不能推論個別選民怎麼投（生態謬誤）。</p>
   </section>
 
   <section class="panel" id="p-files">
@@ -225,7 +283,13 @@ function parseCSV(text) {
 }
 
 const PARTY = { '中國國民黨': '--p-kmt', '民主進步黨': '--p-dpp', '台灣民眾黨': '--p-tpp', '無': '--p-ind' };
-const pColor = (p) => `var(${PARTY[p] || '--p-other'})`;
+const EXTRA = ['--p-x1', '--p-x2', '--p-x3', '--p-x4', '--p-x5'];
+const pColor = (p) => {
+  if (PARTY[p]) return `var(${PARTY[p]})`;
+  if (!p || p === '其他政黨') return 'var(--p-other)';
+  let h = 0; for (const ch of p) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return `var(${EXTRA[h % EXTRA.length]})`;
+};
 const pLabel = (p) => (p === '無' ? '無黨籍' : p);
 const pGroup = (p) => (PARTY[p] ? p : '其他政黨');
 
@@ -240,43 +304,38 @@ function parseMayor(rows, meta) {
     const [no, name, party] = rows[2][c].split('\n').map((s) => s.trim());
     cands.push({ col: c, no: Number(no), name, party });
   }
-  const st = new Array(hdr.length).fill(0), sub = new Array(hdr.length).fill(0);
-  let stations = 0, districts = 0;
+  const st = new Array(hdr.length).fill(0);
+  let stations = 0;
   for (let r = 5; r < rows.length; r++) {
     const row = rows[r];
-    if (!blank(row[0]) && blank(row[2])) { districts++; for (let c = 3; c <= a + 6; c++) sub[c] += n(row[c]); }
-    else if (blank(row[0]) && !blank(row[2])) { stations++; for (let c = 3; c <= a + 6; c++) st[c] += n(row[c]); }
-    // 其餘為跨村里投開票所的延續列（只有村里名），不計
+    if (blank(row[0]) && !blank(row[2])) { stations++; for (let c = 3; c <= a + 6; c++) st[c] += n(row[c]); }
+    // 行政區小計列與跨村里投開票所的延續列不計
   }
   const out = {
-    county: meta.county, csv: meta.csv, stations, districts,
+    county: meta.county, csv: meta.csv, stations,
     cands: cands.map((k) => ({ no: k.no, name: k.name, party: k.party, votes: st[k.col] })),
     valid: st[a], invalid: st[a + 1], cast: st[a + 2], electors: st[a + 6],
   };
   out.cands.sort((x, y) => y.votes - x.votes);
-  out.checkSub = st.slice(3, a + 7).every((v, i) => v === sub[i + 3]);
-  out.checkCand = out.cands.reduce((s, k) => s + k.votes, 0) === out.valid;
-  out.checkArith = out.valid + out.invalid === out.cast;
   return out;
 }
 
-// 公投第22案：第 6 列「總計」、其後區小計與投開票所列；欄位 D..L
+// 公投第22案：第 6 列「總計」、其後區小計與投開票所列；只加總投開票所列（欄位 D..L）
 function parseRef(rows, meta) {
   const cols = { agree: 3, disagree: 4, valid: 5, invalid: 6, cast: 7, electors: 11 };
-  const st = {}, sub = {}, tot = {};
-  for (const k in cols) { st[k] = 0; sub[k] = 0; tot[k] = n(rows[5][cols[k]]); }
-  let stations = 0;
+  const st = {}, dist = new Map();
+  for (const k in cols) st[k] = 0;
+  let stations = 0, district = null;
   for (let r = 6; r < rows.length; r++) {
     const row = rows[r];
-    if (!blank(row[2])) { stations++; for (const k in cols) st[k] += n(row[cols[k]]); }
-    else if (!blank(row[0])) { for (const k in cols) sub[k] += n(row[cols[k]]); }
+    if (!blank(row[2])) {
+      stations++;
+      if (!dist.has(district)) dist.set(district, Object.fromEntries(Object.keys(cols).map((k) => [k, 0])));
+      const d = dist.get(district);
+      for (const k in cols) { const v = n(row[cols[k]]); st[k] += v; d[k] += v; }
+    } else if (!blank(row[0])) district = row[0].trim(); // 鄉鎮市區小計列
   }
-  return {
-    county: meta.county, csv: meta.csv, stations, ...st,
-    checkTotal: Object.keys(cols).every((k) => st[k] === tot[k]),
-    checkSub: Object.keys(cols).every((k) => st[k] === sub[k]),
-    totalLabel: rows[5][0].replace(/\s/g, ''),
-  };
+  return { county: meta.county, csv: meta.csv, stations, ...st, dist };
 }
 
 // ===================== 圖表切換 =====================
@@ -285,8 +344,11 @@ const VIEWS = {
   ref: [['bar', '同意率長條', true], ['diverge', '同意／不同意'], ['scatter', '投票率×同意率'], ['table', '表格']],
   cand: [['bar', '長條', true], ['donut', '圓環'], ['table', '表格']],
   local: [['bar', '選區長條', true], ['table', '選區表格'], ['overview', '全縣總覽']],
+  cmp: [['dot', '點圖', true], ['bars', '分組長條'], ['heat', '熱度表'], ['table', '表格']],
+  split: [['dumbbell', '啞鈴圖', true], ['diff', '差距長條'], ['table', '表格']],
+  xref: [['scatter', '散布圖', true], ['table', '表格']],
 };
-const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar' };
+const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter' };
 function setupViews(onChange) {
   document.querySelectorAll('.views').forEach((g) => {
     const p = g.dataset.panel;
@@ -323,6 +385,15 @@ function hover(node, tip, lines) {
   node.addEventListener('pointerleave', () => tip.hide());
 }
 
+// 整齊刻度：從 5%、10%、20%、25% 中挑刻度數不超過上限的最小間距
+function niceTicks(max, W) {
+  const limit = W < 480 ? 4 : 8;
+  const step = [.05, .1, .2, .25].find((s) => max / s <= limit) ?? .25;
+  const out = [];
+  for (let i = 0; i * step <= max + 1e-9; i++) out.push(Math.round(i * step * 100) / 100);
+  return out;
+}
+
 // 水平長條（通用）
 function hbars(box, rows, { value, label, color, text, tipLines, refAt, max = 1, ariaLabel }) {
   const W = boxWidth(box), rowH = 24, top = 4, axisH = 22;
@@ -330,10 +401,9 @@ function hbars(box, rows, { value, label, color, text, tipLines, refAt, max = 1,
   const H = top + rows.length * rowH + axisH;
   const x = (v) => left + (v / max) * (W - left - right);
   const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': ariaLabel });
-  const ticks = W < 480 ? [0, .5, 1] : [0, .25, .5, .75, 1];
-  ticks.forEach((t) => {
-    svg.append(sv('line', { x1: x(t * max), x2: x(t * max), y1: top, y2: top + rows.length * rowH, stroke: 'var(--grid)' }));
-    svg.append(sv('text', { x: x(t * max), y: H - 4, 'text-anchor': t === 0 ? 'start' : t === 1 ? 'end' : 'middle' }, Math.round(t * max * 100) + '%'));
+  niceTicks(max, W).forEach((t) => {
+    svg.append(sv('line', { x1: x(t), x2: x(t), y1: top, y2: top + rows.length * rowH, stroke: 'var(--grid)' }));
+    svg.append(sv('text', { x: x(t), y: H - 4, 'text-anchor': t === 0 ? 'start' : t >= max - 1e-9 ? 'end' : 'middle' }, Math.round(t * 100) + '%'));
   });
   const tip = tooltip(box);
   rows.forEach((r, i) => {
@@ -522,17 +592,6 @@ function drawCand() {
   }
 }
 
-function drawChecks() {
-  const mark = (ok) => el('span', { class: ok ? 'ok-mark' : 'bad-mark' }, ok ? '✓ 一致' : '✗ 不一致');
-  $('check-box').replaceChildren(table(
-    [['縣市'], ['縣市長投開票所', 1], ['所加總＝區小計'], ['候選人加總＝有效票'], ['有效＋無效＝投票數'], ['公投投開票所', 1], ['所加總＝總計'], ['所加總＝區小計']],
-    M.map((c) => {
-      const r = R.find((x) => x.county === c.county);
-      return [c.county, fmt(c.stations), mark(c.checkSub), mark(c.checkCand), mark(c.checkArith),
-        r ? fmt(r.stations) : '—', r ? mark(r.checkTotal) : '—', r ? mark(r.checkSub) : '—'];
-    })));
-}
-
 function drawFiles(files) {
   const byCounty = new Map();
   files.forEach((f) => { if (!byCounty.has(f.county)) byCounty.set(f.county, []); byCounty.get(f.county).push(f); });
@@ -548,12 +607,14 @@ function drawFiles(files) {
 }
 
 // ===================== 議員／鄉鎮市長／民代／村里長 =====================
-// 每個「候選人表頭列」開始一個選區：3-2、3-3 一個分頁一個選區；3-4 一個選舉區一個；3-5 一個村里一個
+// 每個「候選人表頭列」開始一個選區：3-1～3-3 一個分頁一個選區；3-4 一個選舉區一個；3-5 一個村里一個
+// rc.dist：各鄉鎮市區的有效票與各政黨得票（3-1、3-2 由區小計列得知鄉鎮市區；3-3～3-5 分頁即鄉鎮市區）
 function parseRaces(rows, f) {
   const a = rows[1].findIndex((v) => v.startsWith('A\n'));
   const v5 = f.table === '3-5', cs = v5 ? 2 : 3, sc = v5 ? 1 : 2;
+  const byDistrictRow = f.table === '3-1' || f.table === '3-2';
   const isCand = (v) => /^\d+\n/.test(v || '');
-  const races = []; let cur = null;
+  const races = []; let cur = null, district = f.sheet;
   for (let r = 2; r < rows.length; r++) {
     const row = rows[r];
     if (row.slice(cs, a).some(isCand)) {
@@ -562,20 +623,25 @@ function parseRaces(rows, f) {
         const [no, name, party] = row[c].split('\n').map((s) => s.trim());
         cands.push({ col: c, no: Number(no), name, party, votes: 0 });
       }
-      cur = { label: null, csv: f.csv, cands, valid: 0, invalid: 0, cast: 0, electors: 0, stations: 0 };
+      cur = { label: null, csv: f.csv, cands, valid: 0, invalid: 0, cast: 0, electors: 0, stations: 0, dist: new Map() };
       races.push(cur);
     } else if (!cur) continue;
-    else if (!blank(row[0]) && blank(row[sc])) { if (cur.label === null) cur.label = row[0].trim(); }
-    else if (blank(row[0]) && !blank(row[sc])) {
+    else if (!blank(row[0]) && blank(row[sc])) {
+      if (cur.label === null) cur.label = row[0].trim();
+      if (byDistrictRow) district = row[0].trim();
+    } else if (blank(row[0]) && !blank(row[sc])) {
       cur.stations++;
-      cur.cands.forEach((k) => { k.votes += n(row[k.col]); });
-      cur.valid += n(row[a]); cur.invalid += n(row[a + 1]); cur.cast += n(row[a + 2]); cur.electors += n(row[a + 6]);
+      if (!cur.dist.has(district)) cur.dist.set(district, { valid: 0, votes: {} });
+      const d = cur.dist.get(district);
+      cur.cands.forEach((k) => { const v = n(row[k.col]); k.votes += v; d.votes[k.party] = (d.votes[k.party] || 0) + v; });
+      const valid = n(row[a]);
+      cur.valid += valid; d.valid += valid;
+      cur.invalid += n(row[a + 1]); cur.cast += n(row[a + 2]); cur.electors += n(row[a + 6]);
     }
   }
   races.forEach((rc) => {
     rc.name = (f.table === '3-4' || f.table === '3-5') ? `${f.sheet} ${rc.label ?? ''}`.trim() : f.sheet;
     rc.cands.sort((x, y) => y.votes - x.votes);
-    rc.check = rc.cands.reduce((s, k) => s + k.votes, 0) === rc.valid && rc.valid + rc.invalid === rc.cast;
   });
   return races;
 }
@@ -614,22 +680,19 @@ async function loadLocal() {
 function drawLocal() {
   const box = $('local-box'); box.replaceChildren();
   if (!LR.length) return;
-  const allOk = LR.every((rc) => rc.check);
   if (view.local === 'overview') {
-    $('local-info').replaceChildren(`${$('local-county').value}共 ${LR.length} 個選區。自洽檢查：`,
-      el('span', { class: allOk ? 'ok-mark' : 'bad-mark' }, allOk ? '全部一致' : '有不一致'));
-    box.prepend(table([['選區'], ['候選人', 1], ['最高票'], ['政黨'], ['得票率 %', 1], ['有效票', 1], ['投票率 %', 1], ['檢查'], ['原始資料']],
+    $('local-info').textContent = `${$('local-county').value}共 ${LR.length} 個選區。`;
+    box.prepend(table([['選區'], ['候選人', 1], ['最高票'], ['政黨'], ['得票率 %', 1], ['有效票', 1], ['投票率 %', 1], ['原始資料']],
       LR.map((rc) => {
         const w = rc.cands[0];
         return [rc.name, rc.cands.length, w.name, el('span', {}, el('span', { class: 'pdot', style: `background:${pColor(w.party)}` }), pLabel(w.party)),
-          rc.valid ? pct(w.votes / rc.valid) : '—', fmt(rc.valid), rc.electors ? pct(rc.cast / rc.electors) : '—',
-          el('span', { class: rc.check ? 'ok-mark' : 'bad-mark' }, rc.check ? '✓' : '✗'), link(rc.csv, 'CSV')];
+          rc.valid ? pct(w.votes / rc.valid) : '—', fmt(rc.valid), rc.electors ? pct(rc.cast / rc.electors) : '—', link(rc.csv, 'CSV')];
       })));
     return;
   }
   const rc = LR[Number($('local-race').value) || 0];
-  $('local-info').replaceChildren(`${rc.name}：候選人 ${rc.cands.length} 人、有效票 ${fmt(rc.valid)}、投票率 ${rc.electors ? pct(rc.cast / rc.electors) : '—'}%、投開票所 ${fmt(rc.stations)} 個。檢查：`,
-    el('span', { class: rc.check ? 'ok-mark' : 'bad-mark' }, rc.check ? '✓ 候選人加總＝有效票' : '✗ 不一致'), '。依據：', link(rc.csv, rc.csv.split('/').pop()));
+  $('local-info').replaceChildren(`${rc.name}：候選人 ${rc.cands.length} 人、有效票 ${fmt(rc.valid)}、投票率 ${rc.electors ? pct(rc.cast / rc.electors) : '—'}%、投開票所 ${fmt(rc.stations)} 個。依據：`,
+    link(rc.csv, rc.csv.split('/').pop()));
   const share = (k) => (rc.valid ? k.votes / rc.valid : 0);
   if (view.local === 'bar') {
     const maxShare = Math.max(...rc.cands.map(share));
@@ -643,7 +706,322 @@ function drawLocal() {
   }
 }
 
-const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal })[p]();
+// ===================== 政黨得票比較 =====================
+const TYPE_NAME = { '3-1': '縣市長', '3-2': '縣市議員', '3-3': '鄉鎮市長', '3-4': '鄉鎮市民代表', '3-5': '村里長' };
+let CMP = null; // { areas: [{area, valid, votes:{}, ran:Set}], parties: [[party, votes]], files }
+const cmpSel = new Set();
+
+function cmpAreas() {
+  const t = $('cmp-type').value, sel = $('cmp-area'), keep = sel.value;
+  const cs = [...new Set(FILES.filter((f) => f.group === '計票' && f.table === t).map((f) => f.county))];
+  sel.replaceChildren(new Option('全國（比較各縣市）', ''), ...cs.map((c) => new Option(`${c}（比較各鄉鎮市區）`, c)));
+  sel.value = cs.includes(keep) ? keep : '';
+}
+
+// 依地區加總某類選舉的各政黨得票：county 空白＝各縣市，否則＝該縣市各鄉鎮市區
+const aggCache = new Map();
+function aggregate(t, county) {
+  const key = t + '|' + county;
+  if (!aggCache.has(key)) aggCache.set(key, (async () => {
+    const fs = FILES.filter((f) => f.group === '計票' && f.table === t && (!county || f.county === county));
+    const parsed = await Promise.all(fs.map(async (f) => ({ f, races: parseRaces(await loadCSV(f.csv), f) })));
+    const areas = new Map(), total = new Map();
+    const get = (k) => { if (!areas.has(k)) areas.set(k, { area: k, valid: 0, votes: {}, ran: new Set() }); return areas.get(k); };
+    parsed.forEach(({ f, races }) => races.forEach((rc) => {
+      if (county) {
+        rc.dist.forEach((d, name) => {
+          const A = get(name); A.valid += d.valid;
+          rc.cands.forEach((k) => A.ran.add(k.party));
+          for (const p in d.votes) A.votes[p] = (A.votes[p] || 0) + d.votes[p];
+        });
+      } else {
+        const A = get(f.county); A.valid += rc.valid;
+        rc.cands.forEach((k) => { A.ran.add(k.party); A.votes[k.party] = (A.votes[k.party] || 0) + k.votes; });
+      }
+      rc.cands.forEach((k) => total.set(k.party, (total.get(k.party) || 0) + k.votes));
+    }));
+    return { areas, parties: [...total].sort((x, y) => y[1] - x[1]), files: fs.length };
+  })().catch((e) => { aggCache.delete(key); throw e; }));
+  return aggCache.get(key);
+}
+const shareOf = (A, p) => (A && A.ran.has(p) && A.valid ? (A.votes[p] || 0) / A.valid : null);
+
+async function loadCmp() {
+  const t = $('cmp-type').value, county = $('cmp-area').value;
+  $('cmp-info').textContent = '讀取 CSV 中…';
+  $('cmp-box').replaceChildren();
+  try {
+    const g = await aggregate(t, county);
+    if ($('cmp-type').value !== t || $('cmp-area').value !== county) return;
+    const total = new Map(g.parties);
+    if (![...cmpSel].some((p) => total.has(p))) { cmpSel.clear(); g.parties.slice(0, 4).forEach(([p]) => cmpSel.add(p)); }
+    CMP = { areas: [...g.areas.values()], parties: g.parties, files: g.files, label: `${TYPE_NAME[t]}・${county || '全國'}` };
+    drawPartyPicker(); drawCmp();
+  } catch (e) {
+    $('cmp-info').replaceChildren(el('span', { class: 'bad-mark' }, '讀取失敗：' + e.message));
+  }
+}
+
+function drawPartyPicker() {
+  $('cmp-parties').replaceChildren(...CMP.parties.map(([p, v]) => {
+    const id = 'pp-' + p;
+    const cb = el('input', { type: 'checkbox', id });
+    cb.checked = cmpSel.has(p);
+    cb.addEventListener('change', () => { if (cb.checked) cmpSel.add(p); else cmpSel.delete(p); drawCmp(); });
+    return el('label', { for: id, class: 'pp' }, cb, el('span', { class: 'sw', style: `background:${pColor(p)}` }), `${pLabel(p)}`,
+      el('small', {}, ` ${fmt(v)}`));
+  }));
+}
+
+function drawCmp() {
+  const box = $('cmp-box'); box.replaceChildren();
+  if (!CMP) return;
+  const ps = CMP.parties.map(([p]) => p).filter((p) => cmpSel.has(p));
+  const validSum = CMP.areas.reduce((s, A) => s + A.valid, 0);
+  $('cmp-info').textContent = `${CMP.label}：${CMP.areas.length} 個地區，有效票合計 ${fmt(validSum)}，讀取 ${CMP.files} 個 CSV。` +
+    (ps.length ? `依「${pLabel(ps[0])}」得票率由高到低排序。` : '');
+  if (!ps.length) { box.append(el('p', { class: 'muted' }, '請在上方勾選至少一個政黨。')); return; }
+  const share = (A, p) => (A.ran.has(p) && A.valid ? (A.votes[p] || 0) / A.valid : null);
+  const rows = [...CMP.areas].sort((x, y) => (share(y, ps[0]) ?? -1) - (share(x, ps[0]) ?? -1));
+  const tipLines = (A, p) => [A.area, pLabel(p), share(A, p) === null ? '未推出候選人' : `${fmt(A.votes[p] || 0)} 票 · ${pct(share(A, p))}%`, `有效票 ${fmt(A.valid)}`];
+  const maxShare = Math.max(0.1, ...rows.flatMap((A) => ps.map((p) => share(A, p) ?? 0)));
+  const max = Math.min(1, Math.ceil(maxShare * 10) / 10);
+  const legend = el('div', { class: 'legend' }, ...ps.map((p) => el('span', {}, el('span', { class: 'sw', style: `background:${pColor(p)}` }), pLabel(p))));
+  const v = view.cmp;
+  if (v === 'dot' || v === 'bars') {
+    const W = boxWidth(box), top = 4, axisH = 22;
+    const rowH = v === 'dot' ? 24 : Math.max(20, 6 + ps.length * 9);
+    const left = Math.min(150, 14 + Math.max(...rows.map((A) => [...A.area].length)) * 13), right = 16;
+    const H = top + rows.length * rowH + axisH;
+    const x = (s) => left + (s / max) * (W - left - right);
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${CMP.label}各地區政黨得票率比較` });
+    niceTicks(max, W).forEach((tk) => {
+      svg.append(sv('line', { x1: x(tk), x2: x(tk), y1: top, y2: top + rows.length * rowH, stroke: 'var(--grid)' }));
+      svg.append(sv('text', { x: x(tk), y: H - 4, 'text-anchor': tk === 0 ? 'start' : tk >= max - 1e-9 ? 'end' : 'middle' }, Math.round(tk * 100) + '%'));
+    });
+    if (max >= .5) svg.append(sv('line', { x1: x(.5), x2: x(.5), y1: top, y2: top + rows.length * rowH, stroke: 'var(--ref)', 'stroke-dasharray': '4 3' }));
+    const tip = tooltip(box);
+    rows.forEach((A, i) => {
+      const y = top + i * rowH;
+      svg.append(sv('text', { x: left - 8, y: y + rowH / 2, dy: '0.35em', 'text-anchor': 'end', class: 'strong' }, A.area));
+      if (v === 'dot') {
+        svg.append(sv('line', { x1: x(0), x2: W - right, y1: y + rowH / 2, y2: y + rowH / 2, stroke: 'var(--grid)' }));
+        ps.forEach((p) => {
+          const s = share(A, p); if (s === null) return;
+          const c = sv('circle', { cx: x(s), cy: y + rowH / 2, r: 5.5, fill: pColor(p), stroke: 'var(--panel)', 'stroke-width': 1.5 });
+          hover(c, tip, () => tipLines(A, p)); svg.append(c);
+        });
+      } else {
+        const bh = (rowH - 6) / ps.length;
+        ps.forEach((p, j) => {
+          const s = share(A, p); if (s === null) return;
+          const r = sv('rect', { x: x(0), y: y + 3 + j * bh, width: Math.max(0, x(s) - x(0)), height: Math.max(1, bh - 1), fill: pColor(p) });
+          hover(r, tip, () => tipLines(A, p)); svg.append(r);
+        });
+      }
+    });
+    box.prepend(svg, legend);
+  } else if (v === 'heat') {
+    box.prepend(el('div', { class: 'tablewrap' }, el('table', {},
+      el('thead', {}, el('tr', {}, el('th', {}, '地區'), ...ps.map((p) => el('th', { class: 'r' }, pLabel(p) + ' %')))),
+      el('tbody', {}, ...rows.map((A) => el('tr', {}, el('td', {}, A.area), ...ps.map((p) => {
+        const s = share(A, p);
+        return s === null ? el('td', { class: 'r muted' }, '未推出')
+          : el('td', { class: 'r', style: `background:color-mix(in srgb, ${pColor(p)} ${Math.round(s / max * 70)}%, transparent)` }, pct(s));
+      })))))), el('p', { class: 'src' }, '顏色越深，得票率越高。'));
+  } else {
+    box.prepend(table([['地區'], ['有效票', 1], ...ps.flatMap((p) => [[pLabel(p) + ' 得票', 1], [pLabel(p) + ' %', 1]])],
+      rows.map((A) => [A.area, fmt(A.valid), ...ps.flatMap((p) => {
+        const s = share(A, p);
+        return s === null ? ['未推出', '—'] : [fmt(A.votes[p] || 0), pct(s)];
+      })])));
+  }
+}
+
+// ===================== 共用：選單 =====================
+function fillAreas(sel, tables) {
+  const keep = sel.value;
+  const has = (t) => new Set(FILES.filter((f) => f.group === '計票' && f.table === t).map((f) => f.county));
+  const sets = tables.map(has);
+  const cs = [...sets[0]].filter((c) => sets.every((s) => s.has(c)));
+  sel.replaceChildren(new Option('全國（各縣市）', ''), ...cs.map((c) => new Option(`${c}（各鄉鎮市區）`, c)));
+  sel.value = cs.includes(keep) ? keep : '';
+}
+function fillParties(sel, parties) {
+  const keep = sel.value;
+  sel.replaceChildren(...parties.map(([p]) => new Option(pLabel(p), p)));
+  sel.value = parties.some(([p]) => p === keep) ? keep : (parties[0] || [''])[0];
+}
+function mergeParties(...lists) {
+  const m = new Map();
+  lists.forEach((l) => l.forEach(([p, v]) => m.set(p, (m.get(p) || 0) + v)));
+  return [...m].sort((a, b) => b[1] - a[1]);
+}
+const narrow = (box) => boxWidth(box) < 480;
+const typeOptions = (sel, def) => {
+  sel.replaceChildren(...Object.entries(TYPE_NAME).map(([k, v]) => new Option(v, k)));
+  sel.value = def;
+};
+
+// ===================== 選票分裂（啞鈴圖） =====================
+let SP = null;
+async function loadSplit() {
+  const a = $('sp-a').value, b = $('sp-b').value, county = $('sp-area').value;
+  $('sp-info').textContent = '讀取 CSV 中…';
+  try {
+    const [ga, gb] = await Promise.all([aggregate(a, county), aggregate(b, county)]);
+    if ($('sp-a').value !== a || $('sp-b').value !== b || $('sp-area').value !== county) return;
+    fillParties($('sp-party'), mergeParties(ga.parties.filter(([p]) => gb.parties.some(([q]) => q === p))));
+    SP = { ga, gb, a, b, county };
+    drawSplit();
+  } catch (e) {
+    $('sp-info').replaceChildren(el('span', { class: 'bad-mark' }, '讀取失敗：' + e.message));
+  }
+}
+
+function drawSplit() {
+  const box = $('sp-box'); box.replaceChildren();
+  if (!SP) return;
+  const p = $('sp-party').value, { ga, gb, a, b } = SP;
+  const nA = TYPE_NAME[a], nB = TYPE_NAME[b];
+  const rows = [...ga.areas.keys()].map((area) => ({ area, sa: shareOf(ga.areas.get(area), p), sb: shareOf(gb.areas.get(area), p) }))
+    .filter((r) => r.sa !== null && r.sb !== null).map((r) => ({ ...r, d: r.sb - r.sa })).sort((x, y) => y.d - x.d);
+  if (!p || !rows.length) {
+    $('sp-info').textContent = `${pLabel(p)}沒有任何地區同時推出${nA}與${nB}候選人。`;
+    return;
+  }
+  const avg = rows.reduce((s, r) => s + r.d, 0) / rows.length;
+  $('sp-info').textContent = `${pLabel(p)}：${rows.length} 個地區同時推出${nA}與${nB}候選人；${nB}得票率平均比${nA}${avg >= 0 ? '高' : '低'} ${pct(Math.abs(avg))} 個百分點（各地區未加權平均）。`;
+  const color = pColor(p);
+  const tipLines = (r) => [r.area, `${nA} ${pct(r.sa)}%`, `${nB} ${pct(r.sb)}%`, `差距 ${r.d >= 0 ? '+' : ''}${pct(r.d)} 個百分點`];
+  const v = view.split;
+  if (v === 'table') {
+    box.prepend(table([['地區'], [nA + ' %', 1], [nB + ' %', 1], ['差距（百分點）', 1]],
+      rows.map((r) => [r.area, pct(r.sa), pct(r.sb), (r.d >= 0 ? '+' : '') + pct(r.d)])));
+    return;
+  }
+  const W = boxWidth(box), rowH = 26, top = 4, axisH = 22, nar = narrow(box);
+  const left = Math.min(130, 14 + Math.max(...rows.map((r) => [...r.area].length)) * 13), right = nar ? 46 : 54;
+  const H = top + rows.length * rowH + axisH;
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${pLabel(p)}在${nA}與${nB}的得票率比較` });
+  const tip = tooltip(box);
+  const grid = (x, ticks, lab) => ticks.forEach((t) => {
+    svg.append(sv('line', { x1: x(t), x2: x(t), y1: top, y2: top + rows.length * rowH, stroke: 'var(--grid)' }));
+    svg.append(sv('text', { x: x(t), y: H - 4, 'text-anchor': 'middle' }, lab(t)));
+  });
+  const sign = (d) => (d >= 0 ? '+' : '−') + pct(Math.abs(d));
+  if (v === 'dumbbell') {
+    const max = Math.min(1, Math.ceil(Math.max(...rows.flatMap((r) => [r.sa, r.sb])) * 10) / 10);
+    const x = (s) => left + (s / max) * (W - left - right);
+    grid(x, niceTicks(max, W), (t) => Math.round(t * 100) + '%');
+    rows.forEach((r, i) => {
+      const y = top + i * rowH + rowH / 2;
+      svg.append(sv('text', { x: left - 8, y, dy: '0.35em', 'text-anchor': 'end', class: 'strong' }, r.area));
+      const seg = sv('line', { x1: x(r.sa), x2: x(r.sb), y1: y, y2: y, stroke: color, 'stroke-width': 3, 'stroke-opacity': .45 });
+      const ca = sv('circle', { cx: x(r.sa), cy: y, r: 5, fill: 'var(--panel)', stroke: color, 'stroke-width': 2 });
+      const cb = sv('circle', { cx: x(r.sb), cy: y, r: 5.5, fill: color });
+      svg.append(seg, ca, cb, sv('text', { x: W - 4, y, dy: '0.35em', 'text-anchor': 'end' }, sign(r.d)));
+      [seg, ca, cb].forEach((m) => hover(m, tip, () => tipLines(r)));
+    });
+    box.prepend(svg, el('div', { class: 'legend' },
+      el('span', {}, el('span', { class: 'sw', style: `background:var(--panel);border:2px solid ${color};border-radius:50%` }), nA),
+      el('span', {}, el('span', { class: 'sw', style: `background:${color};border-radius:50%` }), nB),
+      el('span', {}, `右側數字：${nB} − ${nA}（百分點）`)));
+  } else {
+    const m = Math.max(.05, Math.ceil(Math.max(...rows.map((r) => Math.abs(r.d))) * 20) / 20);
+    const x = (d) => left + ((d + m) / (2 * m)) * (W - left - right);
+    const step = niceTicks(m, W / 2)[1] || m;
+    const ticks = []; for (let t = -m; t <= m + 1e-9; t += step) ticks.push(Math.round(t * 100) / 100);
+    grid(x, ticks, (t) => (t > 0 ? '+' : '') + Math.round(t * 100));
+    svg.append(sv('line', { x1: x(0), x2: x(0), y1: top, y2: top + rows.length * rowH, stroke: 'var(--ref)' }));
+    rows.forEach((r, i) => {
+      const y = top + i * rowH;
+      svg.append(sv('text', { x: left - 8, y: y + rowH / 2, dy: '0.35em', 'text-anchor': 'end', class: 'strong' }, r.area));
+      const bar = sv('rect', { x: Math.min(x(0), x(r.d)), y: y + 5, width: Math.abs(x(r.d) - x(0)), height: rowH - 10, fill: color, 'fill-opacity': r.d >= 0 ? 1 : .45 });
+      svg.append(bar, sv('text', { x: W - 4, y: y + rowH / 2, dy: '0.35em', 'text-anchor': 'end' }, sign(r.d)));
+      hover(bar, tip, () => tipLines(r));
+    });
+    box.prepend(svg, el('p', { class: 'src' }, `往右：${nB}得票率較高；往左：${nA}較高（百分點）。`));
+  }
+}
+
+// ===================== 公投 × 政黨散布圖 =====================
+let XR = null;
+async function loadXref() {
+  const t = $('xr-type').value, county = $('xr-area').value;
+  $('xr-info').textContent = '讀取 CSV 中…';
+  try {
+    const g = await aggregate(t, county);
+    if ($('xr-type').value !== t || $('xr-area').value !== county) return;
+    fillParties($('xr-party'), g.parties);
+    XR = { g, t, county };
+    drawXref();
+  } catch (e) {
+    $('xr-info').replaceChildren(el('span', { class: 'bad-mark' }, '讀取失敗：' + e.message));
+  }
+}
+
+function drawXref() {
+  const box = $('xr-box'); box.replaceChildren();
+  if (!XR) return;
+  const p = $('xr-party').value, { g, t, county } = XR;
+  const refAreas = county ? (R.find((r) => r.county === county) || { dist: new Map() }).dist : new Map(R.map((r) => [r.county, r]));
+  const pts = [], miss = [];
+  g.areas.forEach((A, area) => {
+    const s = shareOf(A, p); if (s === null) return;
+    const rf = refAreas.get(area);
+    if (!rf || !rf.valid) { miss.push(area); return; }
+    pts.push({ area, x: s, y: rf.agree / rf.valid, votes: A.votes[p] || 0, valid: A.valid, agree: rf.agree, rvalid: rf.valid });
+  });
+  if (pts.length < 3) {
+    $('xr-info').textContent = `${pLabel(p)}在${TYPE_NAME[t]}選舉中只有 ${pts.length} 個地區有推出候選人，點太少，無法看趨勢。`;
+    return;
+  }
+  const N = pts.length, mx = pts.reduce((s, q) => s + q.x, 0) / N, my = pts.reduce((s, q) => s + q.y, 0) / N;
+  let sxy = 0, sxx = 0, syy = 0;
+  pts.forEach((q) => { sxy += (q.x - mx) * (q.y - my); sxx += (q.x - mx) ** 2; syy += (q.y - my) ** 2; });
+  const r = sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0, slope = sxx ? sxy / sxx : 0, icpt = my - slope * mx;
+  const strength = Math.abs(r) >= .7 ? '強' : Math.abs(r) >= .4 ? '中度' : Math.abs(r) >= .2 ? '弱' : '幾乎沒有';
+  $('xr-info').textContent = `${county || '全國'}・${TYPE_NAME[t]}・${pLabel(p)}：${N} 個地區，相關係數 r = ${r.toFixed(2)}（${strength}${Math.abs(r) >= .2 ? (r > 0 ? '正' : '負') : ''}相關）。` +
+    (miss.length ? `另有 ${miss.length} 個地區公投資料對不上名稱，未列入：${miss.join('、')}。` : '');
+  const tipLines = (q) => [q.area, `${pLabel(p)} ${pct(q.x)}%（${fmt(q.votes)} 票）`, `公投同意率 ${pct(q.y)}%`];
+  if (view.xref === 'table') {
+    box.prepend(table([['地區'], [`${pLabel(p)}得票率 %`, 1], ['公投同意率 %', 1], ['趨勢線預測 %', 1], ['偏離（百分點）', 1]],
+      [...pts].sort((a, b) => b.x - a.x).map((q) => {
+        const e = icpt + slope * q.x;
+        return [q.area, pct(q.x), pct(q.y), pct(e), (q.y - e >= 0 ? '+' : '') + pct(q.y - e)];
+      })));
+    return;
+  }
+  const W = boxWidth(box), nar = narrow(box);
+  const H = nar ? Math.round(W * 0.95) : Math.min(520, Math.max(340, W * 0.6));
+  const m = { l: 44, r: 14, t: 10, b: 42 };
+  const pad = (lo, hi) => [Math.max(0, Math.floor(lo * 20) / 20), Math.min(1, Math.ceil(hi * 20) / 20)];
+  const [x0, x1] = pad(Math.min(...pts.map((q) => q.x)), Math.max(...pts.map((q) => q.x)));
+  const [y0, y1] = pad(Math.min(...pts.map((q) => q.y)), Math.max(...pts.map((q) => q.y)));
+  const X = (v) => m.l + (v - x0) / ((x1 - x0) || 1) * (W - m.l - m.r), Y = (v) => H - m.b - (v - y0) / ((y1 - y0) || 1) * (H - m.t - m.b);
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${pLabel(p)}得票率與公投同意率散布圖` });
+  const ticksIn = (lo, hi, w) => { const st = niceTicks(hi - lo, w)[1] || .05; const o = []; for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + 1e-9; v += st) o.push(Math.round(v * 100) / 100); return o; };
+  ticksIn(x0, x1, W).forEach((v) => svg.append(sv('line', { x1: X(v), x2: X(v), y1: m.t, y2: H - m.b, stroke: 'var(--grid)' }), sv('text', { x: X(v), y: H - m.b + 15, 'text-anchor': 'middle' }, Math.round(v * 100) + '%')));
+  ticksIn(y0, y1, H).forEach((v) => svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: 'var(--grid)' }), sv('text', { x: m.l - 6, y: Y(v), dy: '0.35em', 'text-anchor': 'end' }, Math.round(v * 100) + '%')));
+  svg.append(sv('text', { x: (m.l + W - m.r) / 2, y: H - 4, 'text-anchor': 'middle' }, `${pLabel(p)}${TYPE_NAME[t]}得票率 →`));
+  svg.append(sv('line', { x1: X(x0), y1: Y(icpt + slope * x0), x2: X(x1), y2: Y(icpt + slope * x1), stroke: 'var(--ref)', 'stroke-dasharray': '5 4' }));
+  const resid = (q) => Math.abs(q.y - (icpt + slope * q.x));
+  const labelled = new Set((nar || N > 25 ? [...pts].sort((a, b) => resid(b) - resid(a)).slice(0, nar ? 5 : 10) : pts).map((q) => q.area));
+  const tip = tooltip(box);
+  pts.forEach((q) => {
+    const c = sv('circle', { cx: X(q.x), cy: Y(q.y), r: nar ? 6 : 5, fill: pColor(p), 'fill-opacity': .85, stroke: 'var(--panel)', 'stroke-width': 1 });
+    hover(c, tip, () => tipLines(q)); svg.append(c);
+    if (labelled.has(q.area)) {
+      const right = X(q.x) > W - 70;
+      svg.append(sv('text', { x: X(q.x) + (right ? -8 : 8), y: Y(q.y), dy: '0.35em', 'text-anchor': right ? 'end' : 'start' }, q.area));
+    }
+  });
+  box.prepend(el('p', { class: 'src', style: 'margin:0 0 6px' }, '↑ 公投第22案同意率'), svg,
+    el('p', { class: 'src' }, `虛線為趨勢線。${labelled.size < N ? `只標出離趨勢線最遠的 ${labelled.size} 個地區，其餘點一下可看名稱。` : ''}`));
+}
+
+const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref })[p]();
 
 async function main() {
   try {
@@ -656,21 +1034,38 @@ async function main() {
       Promise.all(mayorFiles.map(async (f) => parseMayor(await load(f), f))),
       Promise.all(refFiles.map(async (f) => parseRef(await load(f), f))),
     ]);
-    const allOk = M.every((c) => c.checkSub && c.checkCand && c.checkArith) && R.every((r) => r.checkTotal && r.checkSub);
-    $('status').replaceChildren(`已讀取 ${M.length + R.length} 個 CSV 並完成計算。自洽檢查：`,
-      el('span', { class: allOk ? 'ok-mark' : 'bad-mark' }, allOk ? '全部一致' : '有不一致，見下方檢查表'));
+    $('status').hidden = true;
     $('county-select').replaceChildren(...M.map((c) => new Option(c.county)));
     $('county-select').value = M.some((c) => c.county === '臺北市') ? '臺北市' : M[0].county;
     $('county-select').addEventListener('change', drawCand);
     setupViews(redraw);
-    drawKPIs(); drawMayor(); drawRef(); drawCand(); drawChecks(); drawFiles(files);
+    drawKPIs(); drawMayor(); drawRef(); drawCand(); drawFiles(files);
     FILES = files;
     localCounties();
     $('local-type').addEventListener('change', () => { localCounties(); loadLocal(); });
     $('local-county').addEventListener('change', loadLocal);
     $('local-race').addEventListener('change', drawLocal);
     loadLocal();
-    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { drawMayor(); drawRef(); drawCand(); drawLocal(); }, 150); });
+    cmpAreas();
+    $('cmp-type').addEventListener('change', () => { cmpAreas(); loadCmp(); });
+    $('cmp-area').addEventListener('change', loadCmp);
+    loadCmp();
+    typeOptions($('sp-a'), '3-1'); typeOptions($('sp-b'), '3-2');
+    const spAreas = () => fillAreas($('sp-area'), [$('sp-a').value, $('sp-b').value]);
+    spAreas();
+    $('sp-a').addEventListener('change', () => { spAreas(); loadSplit(); });
+    $('sp-b').addEventListener('change', () => { spAreas(); loadSplit(); });
+    $('sp-area').addEventListener('change', loadSplit);
+    $('sp-party').addEventListener('change', drawSplit);
+    loadSplit();
+    typeOptions($('xr-type'), '3-1');
+    const xrAreas = () => fillAreas($('xr-area'), [$('xr-type').value]);
+    xrAreas();
+    $('xr-type').addEventListener('change', () => { xrAreas(); loadXref(); });
+    $('xr-area').addEventListener('change', loadXref);
+    $('xr-party').addEventListener('change', drawXref);
+    loadXref();
+    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); }, 150); });
   } catch (e) {
     const local = location.protocol === 'file:';
     $('status').className = 'status err';
