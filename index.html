@@ -969,7 +969,7 @@ async function loadCmp() {
     if ($('cmp-type').value !== t || $('cmp-area').value !== county) return;
     const total = new Map(g.parties);
     if (![...cmpSel].some((p) => total.has(p))) { cmpSel.clear(); g.parties.slice(0, 4).forEach(([p]) => cmpSel.add(p)); }
-    CMP = { areas: [...g.areas.values()], parties: g.parties, files: g.files, label: `${TYPE_NAME[t]}・${county || '全國'}` };
+    CMP = { areas: [...g.areas.values()], parties: g.parties, files: g.files, county, label: `${TYPE_NAME[t]}・${county || '全國'}` };
     drawCmp();
   } catch (e) {
     $('cmp-info').replaceChildren(el('span', { class: 'bad-mark' }, '讀取失敗：' + e.message));
@@ -1019,6 +1019,7 @@ function drawCmp() {
   const maxShare = Math.max(0.1, ...rows.flatMap((A) => ps.map((p) => share(A, p) ?? 0)));
   const max = Math.min(1, Math.ceil(maxShare * 10) / 10);
   const legend = el('div', { class: 'legend' }, ...ps.map((p) => el('span', {}, el('span', { class: 'sw', style: `background:${pColor(p)}` }), pLabel(p))));
+  const keyOf = (A) => (CMP.county ? `${CMP.county}|${A.area}` : A.area), st = selState(rows.map(keyOf));
   const v = view.cmp;
   if (v === 'dot' || v === 'bars') {
     const W = boxWidth(box), top = 4, axisH = 22;
@@ -1034,23 +1035,25 @@ function drawCmp() {
     if (max >= .5) svg.append(sv('line', { x1: x(.5), x2: x(.5), y1: top, y2: top + rows.length * rowH, stroke: 'var(--ref)', 'stroke-dasharray': '4 3' }));
     const tip = tooltip(box);
     rows.forEach((A, i) => {
-      const y = top + i * rowH;
-      svg.append(sv('text', { x: left - 8, y: y + rowH / 2, dy: '0.35em', 'text-anchor': 'end', class: 'strong' }, A.area));
+      const y = top + i * rowH, g = sv('g', { class: ('sel-g ' + st(keyOf(A))).trim() }); // 每一列一組，點一下切換選取
+      g.addEventListener('click', () => toggleSel(keyOf(A)));
+      g.append(sv('rect', { x: 0, y, width: W, height: rowH, fill: 'transparent' }), sv('text', { x: left - 8, y: y + rowH / 2, dy: '0.35em', 'text-anchor': 'end', class: 'strong' }, A.area));
       if (v === 'dot') {
-        svg.append(sv('line', { x1: x(0), x2: W - right, y1: y + rowH / 2, y2: y + rowH / 2, stroke: 'var(--grid)' }));
+        g.append(sv('line', { x1: x(0), x2: W - right, y1: y + rowH / 2, y2: y + rowH / 2, stroke: 'var(--grid)' }));
         ps.forEach((p) => {
           const s = share(A, p); if (s === null) return;
           const c = sv('circle', { cx: x(s), cy: y + rowH / 2, r: 5.5, fill: pColor(p), stroke: 'var(--panel)', 'stroke-width': 1.5 });
-          hover(c, tip, () => tipLines(A, p)); svg.append(c);
+          hover(c, tip, () => tipLines(A, p)); g.append(c);
         });
       } else {
         const bh = (rowH - 6) / ps.length;
         ps.forEach((p, j) => {
           const s = share(A, p); if (s === null) return;
           const r = sv('rect', { x: x(0), y: y + 3 + j * bh, width: Math.max(0, x(s) - x(0)), height: Math.max(1, bh - 1), fill: pColor(p) });
-          hover(r, tip, () => tipLines(A, p)); svg.append(r);
+          hover(r, tip, () => tipLines(A, p)); g.append(r);
         });
       }
+      svg.append(g);
     });
     box.prepend(svg, legend);
   } else if (v === 'heat') {
@@ -1061,12 +1064,14 @@ function drawCmp() {
         return s === null ? el('td', { class: 'r muted' }, '未推出')
           : el('td', { class: 'r', style: `background:color-mix(in srgb, ${pColor(p)} ${Math.round(s / max * 70)}%, transparent)` }, pct(s));
       })))))), el('p', { class: 'src' }, '顏色越接近該黨代表色，得票率越高。'));
+    linkRows(box, rows.map(keyOf));
   } else {
     box.prepend(table([['地區'], ['有效票', 1], ...ps.flatMap((p) => [[pLabel(p) + ' 得票', 1], [pLabel(p) + ' %', 1]])],
       rows.map((A) => [A.area, fmt(A.valid), ...ps.flatMap((p) => {
         const s = share(A, p);
         return s === null ? ['未推出', '—'] : [fmt(A.votes[p] || 0), pct(s)];
       })])));
+    linkRows(box, rows.map(keyOf));
   }
 }
 
@@ -1649,7 +1654,7 @@ function linkRows(container, keys) {
   });
 }
 onSel(() => { MAPAPI?.renderSel(); drawSum(); if (view.mapview === 'table') drawMapTable(); });
-onSel(() => { if (DATA_READY) { drawXref(); drawSplit(); } });
+onSel(() => { if (DATA_READY) { drawXref(); drawSplit(); drawCmp(); } });
 // 頁首「已選 N 個地區」列
 onSel(() => {
   const bar = $('sel-bar');
