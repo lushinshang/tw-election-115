@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>115年地方選舉與公投</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='9' width='26' height='20' rx='3' fill='%23355c96'/%3E%3Crect x='9' y='4' width='14' height='9' rx='1.5' fill='%23fff' stroke='%23355c96' stroke-width='2'/%3E%3Cpath d='M12 8.5l2.5 2.5 5-5' fill='none' stroke='%23355c96' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='8' y='15' width='16' height='2.5' rx='1.25' fill='%23fff'/%3E%3C/svg%3E">
 <meta name="description" content="115年縣市長選舉與全國性公民投票第22案各縣市結果；所有數字由頁面讀取中選會原始資料 CSV 即時計算。">
 <style>
   /* 版面：單欄；摘要 → 三個可切換圖表的面板 → 檢查 → 檔案 */
@@ -13,6 +14,7 @@
     --yes: #3b6fb6; --no: #c2703a;
     --p-kmt: #2b5bb5; --p-dpp: #1f8a4c; --p-tpp: #1a9e9e; --p-ind: #8a8f98; --p-other: #b0874a;
     --p-x1: #8a4fb8; --p-x2: #c2477f; --p-x3: #6f7d1f; --p-x4: #a3522c; --p-x5: #3f6f8f;
+    --p-x6: #9e3d9e; --p-x7: #4f8a5e; --p-x8: #a07e10;
     --map-land: #e2e7ef; --map-line: #9aa3b3; --map-coast: #4b5567;
     --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
     --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
@@ -25,6 +27,7 @@
       --yes: #6f9fe0; --no: #e59a64;
       --p-kmt: #5b8bea; --p-dpp: #43b874; --p-tpp: #3cc6c6; --p-ind: #9ba1ab; --p-other: #d1a868;
       --p-x1: #b98ae3; --p-x2: #e67fae; --p-x3: #b2c25a; --p-x4: #e08b62; --p-x5: #7fb0d1;
+      --p-x6: #d08bd0; --p-x7: #8fc7a0; --p-x8: #e6c25a;
       --map-land: #2a3140; --map-line: #4d5768; --map-coast: #a3acbb;
       color-scheme: dark;
     }
@@ -35,6 +38,7 @@
     --yes: #6f9fe0; --no: #e59a64;
     --p-kmt: #5b8bea; --p-dpp: #43b874; --p-tpp: #3cc6c6; --p-ind: #9ba1ab; --p-other: #d1a868;
     --p-x1: #b98ae3; --p-x2: #e67fae; --p-x3: #b2c25a; --p-x4: #e08b62; --p-x5: #7fb0d1;
+    --p-x6: #d08bd0; --p-x7: #8fc7a0; --p-x8: #e6c25a;
     --map-land: #2a3140; --map-line: #4d5768; --map-coast: #a3acbb;
     color-scheme: dark;
   }
@@ -142,6 +146,10 @@
   .shortcuts a { color: var(--muted); text-decoration: none; padding: 2px 0; }
   .shortcuts a:hover { color: var(--fg); text-decoration: underline; }
   .wrap > section, .wrap > .tiles { scroll-margin-top: 104px; }
+  .box:empty { min-height: 160px; background: linear-gradient(90deg, var(--panel) 0%, var(--grid) 50%, var(--panel) 100%) 0 0 / 200% 100%; }
+  @media (prefers-reduced-motion: no-preference) { .box:empty { animation: shimmer 1.4s ease-in-out infinite; } }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  .tiles:empty { min-height: 112px; border-radius: 8px; background: linear-gradient(90deg, var(--bg) 0%, var(--grid) 50%, var(--bg) 100%) 0 0 / 200% 100%; }
   .sub-h { font-size: 14px; margin: 12px 0 6px; }
   .sub-h:first-child { margin-top: 0; }
   footer { color: var(--muted); font-size: 13px; line-height: 1.8; border-top: 1px solid var(--line); padding-top: 16px; }
@@ -400,12 +408,24 @@ function parseCSV(text) {
 }
 
 const PARTY = { '中國國民黨': '--p-kmt', '民主進步黨': '--p-dpp', '台灣民眾黨': '--p-tpp', '無': '--p-ind' };
-const EXTRA = ['--p-x1', '--p-x2', '--p-x3', '--p-x4', '--p-x5'];
+// 小黨配色：依出現順序分配 8 種顏色；畫一張圖前呼叫 assignColors(該圖的政黨)，確保同一張圖裡不重複
+const EXTRA = ['--p-x1', '--p-x2', '--p-x3', '--p-x4', '--p-x5', '--p-x6', '--p-x7', '--p-x8'];
+const MINOR = new Map();
+const isMinor = (p) => p && !PARTY[p] && p !== '其他政黨';
+function assignColors(parties) {
+  const minors = [...new Set(parties)].filter(isMinor), used = new Set();
+  minors.forEach((p) => { if (MINOR.has(p) && !used.has(MINOR.get(p))) used.add(MINOR.get(p)); else MINOR.delete(p); });
+  minors.forEach((p) => {
+    if (MINOR.has(p)) return;
+    let i = 0; while (used.has(i) && i < EXTRA.length) i++;
+    MINOR.set(p, i % EXTRA.length); used.add(i);
+  });
+}
 const pColor = (p) => {
   if (PARTY[p]) return `var(${PARTY[p]})`;
-  if (!p || p === '其他政黨') return 'var(--p-other)';
-  let h = 0; for (const ch of p) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  return `var(${EXTRA[h % EXTRA.length]})`;
+  if (!isMinor(p)) return 'var(--p-other)';
+  if (!MINOR.has(p)) MINOR.set(p, MINOR.size % EXTRA.length);
+  return `var(${EXTRA[MINOR.get(p)]})`;
 };
 const pLabel = (p) => (p === '無' ? '無黨籍' : p);
 const pGroup = (p) => (PARTY[p] ? p : '其他政黨');
@@ -505,10 +525,34 @@ function tooltip(box) {
   };
 }
 const boxWidth = (box) => Math.max(280, box.clientWidth - 28);
+// 滑鼠：指向顯示、離開隱藏；觸控：點一下顯示，點空白處（見下方 document click）隱藏
 function hover(node, tip, lines) {
+  node.setAttribute('data-tip', '');
   node.addEventListener('pointerenter', (e) => tip.show(e, ...lines()));
   node.addEventListener('pointermove', (e) => tip.show(e, ...lines()));
-  node.addEventListener('pointerleave', () => tip.hide());
+  node.addEventListener('click', (e) => tip.show(e, ...lines()));
+  node.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') tip.hide(); });
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-tip]')) document.querySelectorAll('.tip').forEach((t) => { t.hidden = true; });
+});
+
+// 散布圖標籤：依優先順序逐一嘗試放在點的右、左、上、下，和已放的標籤重疊就略過；回傳放上的數量
+// svg 必須已在頁面上，才量得到文字實際寬高（量不到時用估計值）
+function placeLabels(svg, items, W, H) {
+  const boxes = [], hit = (a) => boxes.some((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
+  let n = 0;
+  [...items].sort((a, b) => b.prio - a.prio).forEach((it) => {
+    const t = sv('text', { x: 0, y: 0, class: 'pl' }, it.text);
+    svg.append(t);
+    const bb = t.getBBox(), w = (bb.width || [...it.text].length * 13) + 4, h = (bb.height || 16) + 2;
+    const tries = [[it.x + 7, it.y - h / 2], [it.x - 7 - w, it.y - h / 2], [it.x - w / 2, it.y - 7 - h], [it.x - w / 2, it.y + 7]];
+    const ok = tries.find(([x, y]) => x >= 0 && y >= 0 && x + w <= W && y + h <= H && !hit({ x, y, w, h }));
+    if (!ok) { t.remove(); return; }
+    const [x, y] = ok; boxes.push({ x, y, w, h }); n++;
+    t.setAttribute('x', x + 2); t.setAttribute('y', y + h / 2); t.setAttribute('dy', '0.35em');
+  });
+  return n;
 }
 
 // 整齊刻度：從 5%、10%、20%、25% 中挑刻度數不超過上限的最小間距
@@ -672,13 +716,15 @@ function drawRef() {
     svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: Y(.5), y2: Y(.5), stroke: 'var(--ref)', 'stroke-dasharray': '4 3' }));
     svg.append(sv('text', { x: (m.l + W - m.r) / 2, y: H - 4, 'text-anchor': 'middle' }, '投票率（投票數 ÷ 投票權人）'));
     const tip = tooltip(box);
+    const mr = rows.reduce((s, r) => s + r.rate, 0) / rows.length;
     rows.forEach((r) => {
       const c = sv('circle', { cx: X(r.turn), cy: Y(r.rate), r: 5, fill: 'var(--yes)', 'fill-opacity': .85 });
-      svg.append(c, sv('text', { x: X(r.turn) + 7, y: Y(r.rate), dy: '0.35em' }, r.county));
+      svg.append(c);
       hover(c, tip, () => tipLines(r));
     });
     box.prepend(svg);
-    box.append(el('p', { class: 'src' }, '縱軸：同意率（同意 ÷ 有效票）；虛線為 50%。'));
+    const placed = placeLabels(svg, rows.map((r) => ({ x: X(r.turn), y: Y(r.rate), text: r.county, prio: Math.abs(r.rate - mr) })), W, H - m.b);
+    box.append(el('p', { class: 'src' }, `縱軸：同意率（同意 ÷ 有效票）；虛線為 50%。${placed < rows.length ? `名稱會重疊的 ${rows.length - placed} 個點未標名，點一下可看。` : ''}`));
   } else {
     box.prepend(table(
       [['縣市'], ['同意', 1], ['不同意', 1], ['有效票', 1], ['同意率 %', 1], ['投票數', 1], ['投票權人', 1], ['投票率 %', 1], ['原始資料']],
@@ -689,6 +735,7 @@ function drawRef() {
 function drawCand() {
   const box = $('cand-box'); box.replaceChildren();
   const c = M.find((x) => x.county === $('county-select').value);
+  assignColors(c.cands.map((k) => k.party));
   $('cand-county').textContent = c.county;
   $('cand-src').replaceChildren(`有效票 ${fmt(c.valid)}。依據：`, link(c.csv, c.csv.split('/').pop()));
   const label = (k) => `${k.no} ${k.name}`;
@@ -818,6 +865,7 @@ function drawLocal() {
     return;
   }
   const rc = LR[Number($('local-race').value) || 0];
+  assignColors(rc.cands.map((k) => k.party));
   $('local-info').replaceChildren(`${rc.name}：候選人 ${rc.cands.length} 人、有效票 ${fmt(rc.valid)}、投票率 ${rc.electors ? pct(rc.cast / rc.electors) : '—'}%、投開票所 ${fmt(rc.stations)} 個。依據：`,
     link(rc.csv, rc.csv.split('/').pop()));
   const share = (k) => (rc.valid ? k.votes / rc.valid : 0);
@@ -883,27 +931,41 @@ async function loadCmp() {
     const total = new Map(g.parties);
     if (![...cmpSel].some((p) => total.has(p))) { cmpSel.clear(); g.parties.slice(0, 4).forEach(([p]) => cmpSel.add(p)); }
     CMP = { areas: [...g.areas.values()], parties: g.parties, files: g.files, label: `${TYPE_NAME[t]}・${county || '全國'}` };
-    drawPartyPicker(); drawCmp();
+    drawCmp();
   } catch (e) {
     $('cmp-info').replaceChildren(el('span', { class: 'bad-mark' }, '讀取失敗：' + e.message));
   }
 }
 
+// 政黨選單：先列得票前 6 名與已勾選的，其餘收在「更多政黨」
+let PICKER_ALL = false;
+const PICKER_TOP = 6;
 function drawPartyPicker() {
-  $('cmp-parties').replaceChildren(...CMP.parties.map(([p, v]) => {
+  const focusId = document.activeElement?.id;
+  const shown = CMP.parties.filter(([p], i) => PICKER_ALL || i < PICKER_TOP || cmpSel.has(p)), hiddenN = CMP.parties.length - shown.length;
+  const items = shown.map(([p, v]) => {
     const id = 'pp-' + p;
     const cb = el('input', { type: 'checkbox', id });
     cb.checked = cmpSel.has(p);
     cb.addEventListener('change', () => { if (cb.checked) cmpSel.add(p); else cmpSel.delete(p); drawCmp(); });
     return el('label', { for: id, class: 'pp' }, cb, el('span', { class: 'sw', style: `background:${pColor(p)}` }), `${pLabel(p)}`,
       el('small', {}, ` ${fmt(v)}`));
-  }));
+  });
+  if (CMP.parties.length > PICKER_TOP) {
+    const more = el('button', { type: 'button', class: 'btn-lite', id: 'pp-more', 'aria-expanded': String(PICKER_ALL) }, PICKER_ALL ? '收合' : `更多政黨（${hiddenN}）`);
+    more.addEventListener('click', () => { PICKER_ALL = !PICKER_ALL; drawPartyPicker(); });
+    items.push(more);
+  }
+  $('cmp-parties').replaceChildren(...items);
+  if (focusId && $(focusId)) $(focusId).focus();
 }
 
 function drawCmp() {
   const box = $('cmp-box'); box.replaceChildren();
   if (!CMP) return;
   const ps = CMP.parties.map(([p]) => p).filter((p) => cmpSel.has(p));
+  assignColors(ps);
+  drawPartyPicker();
   const validSum = CMP.areas.reduce((s, A) => s + A.valid, 0);
   $('cmp-info').textContent = `${CMP.label}：${CMP.areas.length} 個地區，有效票合計 ${fmt(validSum)}，讀取 ${CMP.files} 個 CSV。` +
     (ps.length ? `依「${pLabel(ps[0])}」得票率由高到低排序。` : '');
@@ -1134,18 +1196,17 @@ function drawXref() {
   svg.append(sv('text', { x: (m.l + W - m.r) / 2, y: H - 4, 'text-anchor': 'middle' }, `${pLabel(p)}${TYPE_NAME[t]}得票率 →`));
   svg.append(sv('line', { x1: X(x0), y1: Y(icpt + slope * x0), x2: X(x1), y2: Y(icpt + slope * x1), stroke: 'var(--ref)', 'stroke-dasharray': '5 4' }));
   const resid = (q) => Math.abs(q.y - (icpt + slope * q.x));
-  const labelled = new Set((nar || N > 25 ? [...pts].sort((a, b) => resid(b) - resid(a)).slice(0, nar ? 5 : 10) : pts).map((q) => q.area));
   const tip = tooltip(box);
   pts.forEach((q) => {
     const c = sv('circle', { cx: X(q.x), cy: Y(q.y), r: nar ? 6 : 5, fill: pColor(p), 'fill-opacity': .85, stroke: 'var(--panel)', 'stroke-width': 1 });
     hover(c, tip, () => tipLines(q)); svg.append(c);
-    if (labelled.has(q.area)) {
-      const right = X(q.x) > W - 70;
-      svg.append(sv('text', { x: X(q.x) + (right ? -8 : 8), y: Y(q.y), dy: '0.35em', 'text-anchor': right ? 'end' : 'start' }, q.area));
-    }
   });
-  box.prepend(el('p', { class: 'src', style: 'margin:0 0 6px' }, '↑ 公投第22案同意率'), svg,
-    el('p', { class: 'src' }, `虛線為趨勢線。${labelled.size < N ? `只標出離趨勢線最遠的 ${labelled.size} 個地區，其餘點一下可看名稱。` : ''}`));
+  // 名稱依「離趨勢線多遠」決定優先順序；手機最多標 6 個，會重疊的略過
+  const cand = [...pts].sort((a, b) => resid(b) - resid(a)).slice(0, nar ? 6 : pts.length);
+  const note = el('p', { class: 'src' });
+  box.prepend(el('p', { class: 'src', style: 'margin:0 0 6px' }, '↑ 公投第22案同意率'), svg, note);
+  const placed = placeLabels(svg, cand.map((q) => ({ x: X(q.x), y: Y(q.y), text: q.area, prio: resid(q) })), W, H - m.b);
+  note.textContent = `虛線為趨勢線。${placed < N ? `標出 ${placed} 個地區（離趨勢線越遠越優先、名稱不重疊），其餘點一下可看名稱。` : ''}`;
 }
 
 // ===================== 競爭程度分布 =====================
@@ -1397,7 +1458,8 @@ function drawMap() {
       if (e.pointerType === 'mouse') tip.hide();
     });
     path.addEventListener('dblclick', (e) => { e.preventDefault(); jump(t.county); });
-    path.addEventListener('click', () => toggleSel(lensKey(level, t.county, t.town)));
+    path.addEventListener('click', (e) => { toggleSel(lensKey(level, t.county, t.town)); tip.show(e, ...lines()); });
+    path.setAttribute('data-tip', '');
     groups.get(t.county).append(path);
   });
   groups.forEach((g, county) => (INSETS.includes(county) ? gInset : gZoom).append(g));
