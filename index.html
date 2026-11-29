@@ -12,9 +12,9 @@
     --bg: #f6f7f9; --panel: #ffffff; --fg: #1c2230; --muted: #5b6475; --line: #dde2ea;
     --accent: #355c96; --grid: #e9ecf1; --ref: #8891a2; --ok: #2e7d4f; --bad: #b3261e; --link: #2c5ca6;
     --yes: #3b6fb6; --no: #c2703a;
-    --p-kmt: #2b5bb5; --p-dpp: #1f8a4c; --p-tpp: #1a9e9e; --p-ind: #8a8f98; --p-other: #b0874a;
-    --p-x1: #8a4fb8; --p-x2: #c2477f; --p-x3: #6f7d1f; --p-x4: #a3522c; --p-x5: #3f6f8f;
-    --p-x6: #9e3d9e; --p-x7: #4f8a5e; --p-x8: #a07e10;
+    /* 政黨色：經 dataviz validate_palette 檢查，一般視覺兩兩色差 ≥ 15（OKLab×100） */
+    --p-kmt: #0c54a0; --p-dpp: #1f6708; --p-tpp: #42c3c9; --p-ind: #808080; --p-other: #503405;
+    --p-x1: #8f2a52; --p-x2: #e69c3a; --p-x3: #d773d0;
     --map-land: #e2e7ef; --map-line: #9aa3b3; --map-coast: #4b5567;
     --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
     --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
@@ -25,9 +25,8 @@
       --bg: #13161c; --panel: #1b1f27; --fg: #e5e8ee; --muted: #99a2b1; --line: #2c323d;
       --accent: #8eaee4; --grid: #252a34; --ref: #7c8595; --ok: #5cc48a; --bad: #f2867d; --link: #8fb4f0;
       --yes: #6f9fe0; --no: #e59a64;
-      --p-kmt: #5b8bea; --p-dpp: #43b874; --p-tpp: #3cc6c6; --p-ind: #9ba1ab; --p-other: #d1a868;
-      --p-x1: #b98ae3; --p-x2: #e67fae; --p-x3: #b2c25a; --p-x4: #e08b62; --p-x5: #7fb0d1;
-      --p-x6: #d08bd0; --p-x7: #8fc7a0; --p-x8: #e6c25a;
+      --p-kmt: #1570d1; --p-dpp: #2d8810; --p-tpp: #30b4ad; --p-ind: #6b6b6b; --p-other: #e7c5bf;
+      --p-x1: #aa295f; --p-x2: #ba823c; --p-x3: #d773d0;
       --map-land: #2a3140; --map-line: #4d5768; --map-coast: #a3acbb;
       color-scheme: dark;
     }
@@ -36,9 +35,8 @@
     --bg: #13161c; --panel: #1b1f27; --fg: #e5e8ee; --muted: #99a2b1; --line: #2c323d;
     --accent: #8eaee4; --grid: #252a34; --ref: #7c8595; --ok: #5cc48a; --bad: #f2867d; --link: #8fb4f0;
     --yes: #6f9fe0; --no: #e59a64;
-    --p-kmt: #5b8bea; --p-dpp: #43b874; --p-tpp: #3cc6c6; --p-ind: #9ba1ab; --p-other: #d1a868;
-    --p-x1: #b98ae3; --p-x2: #e67fae; --p-x3: #b2c25a; --p-x4: #e08b62; --p-x5: #7fb0d1;
-    --p-x6: #d08bd0; --p-x7: #8fc7a0; --p-x8: #e6c25a;
+    --p-kmt: #1570d1; --p-dpp: #2d8810; --p-tpp: #30b4ad; --p-ind: #6b6b6b; --p-other: #e7c5bf;
+    --p-x1: #aa295f; --p-x2: #ba823c; --p-x3: #d773d0;
     --map-land: #2a3140; --map-line: #4d5768; --map-coast: #a3acbb;
     color-scheme: dark;
   }
@@ -103,6 +101,8 @@
   .pp small { color: var(--muted); font-variant-numeric: tabular-nums; }
   .pp input { margin: 0 2px 0 0; accent-color: var(--accent); }
   .pp .sw { margin-right: 0; }
+  .sw-empty { background: transparent; border: 1.5px solid var(--muted); }
+  .pp-off { opacity: .5; cursor: not-allowed; }
   .map-box { padding: 10px; }
   .map-svg .tw { fill: var(--map-land); transition: fill .2s, opacity .12s; }
   .map-svg .tw.nodata { fill: var(--panel); }
@@ -408,27 +408,38 @@ function parseCSV(text) {
 }
 
 const PARTY = { '中國國民黨': '--p-kmt', '民主進步黨': '--p-dpp', '台灣民眾黨': '--p-tpp', '無': '--p-ind' };
-// 小黨配色：依出現順序分配 8 種顏色；畫一張圖前呼叫 assignColors(該圖的政黨)，確保同一張圖裡不重複
-const EXTRA = ['--p-x1', '--p-x2', '--p-x3', '--p-x4', '--p-x5', '--p-x6', '--p-x7', '--p-x8'];
-const MINOR = new Map();
+// 小黨配色：只有 3 種能和主要政黨清楚區分的顏色（見 :root 註解）。畫一張圖前呼叫 assignColors(該圖的政黨，依得票排序)：
+// 前 3 個小黨各給一色、同一張圖不重複，其餘一律用「其他政黨」色，並由圖例合併說明
+const EXTRA = ['--p-x1', '--p-x2', '--p-x3'];
+const MINOR = new Map(); // 政黨 → EXTRA 索引；-1＝其他政黨色
 const isMinor = (p) => p && !PARTY[p] && p !== '其他政黨';
 function assignColors(parties) {
   const minors = [...new Set(parties)].filter(isMinor), used = new Set();
-  minors.forEach((p) => { if (MINOR.has(p) && !used.has(MINOR.get(p))) used.add(MINOR.get(p)); else MINOR.delete(p); });
-  minors.forEach((p) => {
+  minors.slice(0, EXTRA.length).forEach((p) => { const i = MINOR.get(p); if (i >= 0 && !used.has(i)) used.add(i); else MINOR.delete(p); });
+  minors.forEach((p, k) => {
+    if (k >= EXTRA.length) { MINOR.set(p, -1); return; }
     if (MINOR.has(p)) return;
-    let i = 0; while (used.has(i) && i < EXTRA.length) i++;
-    MINOR.set(p, i % EXTRA.length); used.add(i);
+    let i = 0; while (used.has(i)) i++;
+    MINOR.set(p, i); used.add(i);
   });
 }
 const pColor = (p) => {
   if (PARTY[p]) return `var(${PARTY[p]})`;
   if (!isMinor(p)) return 'var(--p-other)';
-  if (!MINOR.has(p)) MINOR.set(p, MINOR.size % EXTRA.length);
-  return `var(${EXTRA[MINOR.get(p)]})`;
+  if (!MINOR.has(p)) { const n = [...MINOR.values()].filter((i) => i >= 0).length; MINOR.set(p, n < EXTRA.length ? n : -1); }
+  const i = MINOR.get(p);
+  return i >= 0 ? `var(${EXTRA[i]})` : 'var(--p-other)';
 };
-const pLabel = (p) => (p === '無' ? '無黨籍' : p);
+const pLabel = (p) => (p === '無' ? '無黨籍' : p || '（原始表未填政黨）');
 const pGroup = (p) => (PARTY[p] ? p : '其他政黨');
+// 政黨圖例：同色的小黨合併成「其他政黨（N 黨）」
+function partyLegend(parties) {
+  const uniq = [...new Set(parties)], folded = uniq.filter((p) => pColor(p) === 'var(--p-other)');
+  const items = uniq.filter((p) => !folded.includes(p)).map((p) => el('span', {}, el('span', { class: 'sw', style: `background:${pColor(p)}` }), pLabel(p)));
+  if (folded.length) items.push(el('span', { title: folded.map(pLabel).join('、') }, el('span', { class: 'sw', style: 'background:var(--p-other)' }),
+    folded.length === 1 ? pLabel(folded[0]) : `其他政黨（${folded.length} 黨：${folded.map(pLabel).join('、')}）`));
+  return el('div', { class: 'legend' }, ...items);
+}
 
 // ===================== 解析 =====================
 // 縣表3-1：第 2 列欄名、第 3 列候選人（號次\n姓名\n政黨），第 6 列起資料
@@ -744,6 +755,7 @@ function drawCand() {
   if (v === 'bar') {
     hbars(box, c.cands, { value: (k) => k.votes / c.valid, label, color: (k) => pColor(k.party),
       text: (k) => pct(k.votes / c.valid) + '%', tipLines, refAt: .5, ariaLabel: `${c.county}縣市長候選人得票率長條圖` });
+    box.append(partyLegend(c.cands.map((k) => k.party)));
   } else if (v === 'donut') {
     const W = boxWidth(box), S = Math.min(W, 320), R0 = S / 2 - 6, R1 = R0 * 0.58, cx = S / 2, cy = S / 2;
     const svg = sv('svg', { viewBox: `0 0 ${S} ${S}`, role: 'img', 'aria-label': `${c.county}縣市長候選人得票占比圓環圖`, style: `max-width:${S}px;margin:0 auto` });
@@ -794,7 +806,7 @@ function parseRaces(rows, f) {
       const cands = [];
       for (let c = cs; c < a; c++) if (isCand(row[c])) {
         const [no, name, party] = row[c].split('\n').map((s) => s.trim());
-        cands.push({ col: c, no: Number(no), name, party, votes: 0 });
+        cands.push({ col: c, no: Number(no), name: name || '（原始表未填姓名）', party, votes: 0 });
       }
       cur = { label: null, csv: f.csv, cands, valid: 0, invalid: 0, cast: 0, electors: 0, stations: 0, dist: new Map() };
       races.push(cur);
@@ -875,6 +887,7 @@ function drawLocal() {
     hbars(box, rc.cands, { value: share, label: (k) => `${k.no} ${k.name}`, color: (k) => pColor(k.party), text: (k) => pct(share(k)) + '%',
       tipLines: (k) => [`${k.no} 號 ${k.name}`, pLabel(k.party), `${fmt(k.votes)} 票 · ${pct(share(k))}%`],
       refAt: max >= .5 ? .5 : undefined, max, ariaLabel: `${rc.name}候選人得票率長條圖` });
+    box.append(partyLegend(rc.cands.map((k) => k.party)));
   } else {
     box.prepend(table([['號次', 1], ['姓名'], ['政黨'], ['得票', 1], ['得票率 %', 1]],
       rc.cands.map((k) => [k.no, k.name, pLabel(k.party), fmt(k.votes), pct(share(k))])));
@@ -943,14 +956,18 @@ const PICKER_TOP = 6;
 function drawPartyPicker() {
   const focusId = document.activeElement?.id;
   const shown = CMP.parties.filter(([p], i) => PICKER_ALL || i < PICKER_TOP || cmpSel.has(p)), hiddenN = CMP.parties.length - shown.length;
+  const minorFull = [...cmpSel].filter(isMinor).length >= EXTRA.length; // 小黨最多 3 個，超過就沒有可區分的顏色
   const items = shown.map(([p, v]) => {
-    const id = 'pp-' + p;
+    const id = 'pp-' + p, on = cmpSel.has(p), off = !on && isMinor(p) && minorFull;
     const cb = el('input', { type: 'checkbox', id });
-    cb.checked = cmpSel.has(p);
+    cb.checked = on; cb.disabled = off;
     cb.addEventListener('change', () => { if (cb.checked) cmpSel.add(p); else cmpSel.delete(p); drawCmp(); });
-    return el('label', { for: id, class: 'pp' }, cb, el('span', { class: 'sw', style: `background:${pColor(p)}` }), `${pLabel(p)}`,
-      el('small', {}, ` ${fmt(v)}`));
+    // 未勾選的小黨還沒有分配顏色，以空心方塊表示
+    const sw = on || !isMinor(p) ? el('span', { class: 'sw', style: `background:${pColor(p)}` }) : el('span', { class: 'sw sw-empty' });
+    return el('label', { for: id, class: 'pp' + (off ? ' pp-off' : ''), title: off ? '最多同時比較 3 個小黨（可清楚區分的顏色只有 3 種），請先取消一個' : '' },
+      cb, sw, `${pLabel(p)}`, el('small', {}, ` ${fmt(v)}`));
   });
+  if (minorFull) items.push(el('span', { class: 'muted', style: 'font-size:12.5px' }, '已選 3 個小黨（上限），要換請先取消一個'));
   if (CMP.parties.length > PICKER_TOP) {
     const more = el('button', { type: 'button', class: 'btn-lite', id: 'pp-more', 'aria-expanded': String(PICKER_ALL) }, PICKER_ALL ? '收合' : `更多政黨（${hiddenN}）`);
     more.addEventListener('click', () => { PICKER_ALL = !PICKER_ALL; drawPartyPicker(); });
@@ -1696,7 +1713,7 @@ const LENSES = {
           return [`${typeLabel(t)}：共 ${tot} ${t === '3-1' ? '個地區' : '席'}`, ...[...m].sort((x, y) => y[1] - x[1]).map(([p, k]) =>
             el('span', {}, el('span', { class: 'sw', style: `background:${pColor(p)}` }), `${pLabel(p)} ${k} ${unit}（${pct(k / tot)}%）`))];
         },
-        legend: { swatches: [...seen].map((p) => [pColor(p), pLabel(p)]), note: '顏色越淡＝領先越少或席次越分散' },
+        legend: { parties: [...seen], note: '顏色越淡＝領先越少或席次越分散' },
         missing: `沒有${typeLabel(t)}選舉` };
     },
   },
@@ -1848,7 +1865,7 @@ function drawLegend() {
   const g = LENS_RESULT.legend, kids = [];
   if (g.grad) kids.push(el('span', { class: 'lg-scale' }, el('span', { class: 'num' }, g.lo), el('span', { class: 'lg-bar', style: `background:${g.grad}` }), el('span', { class: 'num' }, g.hi)));
   if (g.mid) kids.push(el('span', { class: 'muted' }, `中間＝${g.mid}`));
-  (g.swatches || []).forEach(([c, label]) => kids.push(el('span', {}, el('span', { class: 'sw', style: `background:${c}` }), label)));
+  if (g.parties) kids.push(...partyLegend(g.parties).children);
   if (g.note) kids.push(el('span', { class: 'muted' }, g.note));
   if (g.hatch) kids.push(el('span', {}, el('span', { class: 'sw sw-hatch' }), g.hatch));
   const lvl = LENS_RESULT.level;
