@@ -233,6 +233,21 @@
     <p class="src">議員與民代為多席次選舉，原始表不含應選名額，這裡只依得票排序，不判定當選。直轄市的鄉鎮市長、民代只有原住民區；基隆、新竹市、嘉義市、臺北、臺南沒有這兩類。</p>
   </section>
 
+  <section class="panel" id="p-compet">
+    <div class="panel-head">
+      <h2>競爭程度分布</h2>
+      <div class="views" role="group" aria-label="圖表類型" data-panel="compet"></div>
+    </div>
+    <div class="ctrls">
+      <label class="muted" for="cp-type">選舉</label>
+      <select id="cp-type"><option value="3-1">縣市長</option><option value="3-3">鄉鎮市長／原住民區長</option><option value="3-5" selected>村里長</option></select>
+      <label class="muted" for="cp-area">地區</label><select id="cp-area"></select>
+    </div>
+    <p class="src" id="cp-info"></p>
+    <div class="box" id="cp-box"></div>
+    <p class="src">勝差＝（第一名 − 第二名）÷ 有效票，單位為百分點；越小越接近。同額競選（只有一位候選人）沒有勝差，另外計數。議員與民代一區選多席，原始表沒有應選名額，無法定義勝差，所以不列入。</p>
+  </section>
+
   <section class="panel" id="p-compare">
     <div class="panel-head">
       <h2>政黨得票比較</h2>
@@ -417,9 +432,10 @@ const VIEWS = {
   xref: [['scatter', '散布圖', true], ['table', '表格']],
   map: [['county', '縣市', true], ['town', '鄉鎮市區']],
   mapview: [['map', '地圖', true], ['table', '表格']],
+  compet: [['hist', '直方圖', true], ['closest', '最接近 20 名'], ['table', '表格']],
   lens: [['ref', '公投', true], ['win', '政黨版圖'], ['party', '政黨實力'], ['comp', '競爭'], ['turn', '參與'], ['split', '分裂']],
 };
-const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county', mapview: 'map', lens: 'ref' };
+const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county', mapview: 'map', lens: 'ref', compet: 'hist' };
 function setupViews(onChange) {
   document.querySelectorAll('.views').forEach((g) => {
     const p = g.dataset.panel;
@@ -1093,6 +1109,74 @@ function drawXref() {
     el('p', { class: 'src' }, `虛線為趨勢線。${labelled.size < N ? `只標出離趨勢線最遠的 ${labelled.size} 個地區，其餘點一下可看名稱。` : ''}`));
 }
 
+// ===================== 競爭程度分布 =====================
+let CP = null;
+function cpAreas() {
+  const sel = $('cp-area'), keep = sel.value, cs = countiesWith($('cp-type').value);
+  sel.replaceChildren(new Option('全國', ''), ...cs.map((c) => new Option(c)));
+  sel.value = cs.includes(keep) ? keep : '';
+}
+async function loadCompet() {
+  const t = $('cp-type').value, county = $('cp-area').value;
+  $('cp-info').textContent = '讀取 CSV 中…'; $('cp-box').replaceChildren();
+  try {
+    const races = (await racesOf(t)).filter((rc) => !county || rc.county === county);
+    if ($('cp-type').value !== t || $('cp-area').value !== county) return;
+    const contested = [], unc = [];
+    races.forEach((rc) => {
+      const [a, b] = rc.cands;
+      if (!b) { unc.push(rc); return; }
+      contested.push({ rc, a, b, m: (a.votes - b.votes) / rc.valid, diff: a.votes - b.votes,
+        name: t === '3-1' ? rc.county : `${rc.county}${rc.name.replace(' ', '')}` });
+    });
+    CP = { t, county, races, contested, unc };
+    drawCompet();
+  } catch (e) { $('cp-info').replaceChildren(el('span', { class: 'bad-mark' }, '讀取失敗：' + e.message)); }
+}
+function drawCompet() {
+  const box = $('cp-box'); box.replaceChildren();
+  if (!CP) return;
+  const { t, county, races, contested, unc } = CP, ms = contested.map((x) => x.m);
+  $('cp-info').textContent = `${county || '全國'}・${TYPE_NAME[t]}：${fmt(races.length)} 個選區，有競爭 ${fmt(contested.length)}、同額競選 ${fmt(unc.length)}` +
+    (ms.length ? `；勝差中位數 ${pct(median(ms))} 個百分點，5 個百分點以內 ${fmt(ms.filter((m) => m < .05).length)} 個` : '') +
+    (contested.some((x) => x.diff === 0) ? `；其中 ${fmt(contested.filter((x) => x.diff === 0).length)} 個同票（依法抽籤，原始表未記載結果）。` : '。');
+  if (!contested.length) { box.append(el('p', { class: 'muted' }, '沒有可計算勝差的選區（全部同額競選）。')); return; }
+  const step = .05, nb = 20, bins = Array.from({ length: nb }, (_, i) => ({ lo: i * step, n: 0 }));
+  contested.forEach((x) => { bins[Math.min(nb - 1, Math.floor(x.m / step + 1e-9))].n++; });
+  if (view.compet === 'table') {
+    box.prepend(table([['勝差區間（百分點）'], ['選區數', 1], ['占有競爭選區 %', 1]],
+      [...bins.filter((b) => b.n).map((b) => [`${Math.round(b.lo * 100)}～${Math.round((b.lo + step) * 100)}`, fmt(b.n), pct(b.n / contested.length)]),
+        ['同額競選（另計）', fmt(unc.length), '—']]));
+    return;
+  }
+  if (view.compet === 'closest') {
+    const top = [...contested].sort((x, y) => x.m - y.m).slice(0, 20);
+    box.prepend(table([['#', 1], ['選區'], ['第一名'], ['第二名'], ['勝差（百分點）', 1], ['票數差', 1], ['原始資料']],
+      top.map((x, i) => [i + 1, x.name, `${x.a.name}（${pLabel(x.a.party)}）`, `${x.b.name}（${pLabel(x.b.party)}）`, pct(x.m, 2),
+        x.diff === 0 ? '0（同票，抽籤決定）' : fmt(x.diff), link(x.rc.csv, 'CSV')])));
+    return;
+  }
+  const W = boxWidth(box), H = 260, m = { l: 40, r: 8, t: 18, b: 34 };
+  const maxN = Math.max(...bins.map((b) => b.n)), bw = (W - m.l - m.r) / nb;
+  const Y = (v) => H - m.b - v / maxN * (H - m.t - m.b);
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${TYPE_NAME[t]}勝差分布直方圖` });
+  const yStep = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((s) => maxN / s <= 5) || 1000;
+  for (let v = 0; v <= maxN; v += yStep) svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: 'var(--grid)' }), sv('text', { x: m.l - 6, y: Y(v), dy: '0.35em', 'text-anchor': 'end' }, fmt(v)));
+  const tip = tooltip(box);
+  bins.forEach((b, i) => {
+    const x = m.l + i * bw;
+    if (i % (W < 480 ? 4 : 2) === 0) svg.append(sv('text', { x, y: H - m.b + 15, 'text-anchor': 'middle' }, Math.round(b.lo * 100)));
+    if (!b.n) return;
+    const r = sv('rect', { x: x + 1, y: Y(b.n), width: Math.max(1, bw - 2), height: H - m.b - Y(b.n), fill: i === 0 ? 'var(--accent)' : 'var(--ref)', 'fill-opacity': i === 0 ? 1 : .55 + .45 * (1 - i / nb) });
+    hover(r, tip, () => [`勝差 ${Math.round(b.lo * 100)}～${Math.round((b.lo + step) * 100)} 個百分點`, `${fmt(b.n)} 個選區（${pct(b.n / contested.length)}%）`]);
+    svg.append(r);
+    if (bw > 22) svg.append(sv('text', { x: x + bw / 2, y: Y(b.n) - 4, 'text-anchor': 'middle' }, fmt(b.n)));
+  });
+  svg.append(sv('text', { x: W - m.r, y: H - m.b + 15, 'text-anchor': 'end' }, '100'));
+  svg.append(sv('text', { x: (m.l + W - m.r) / 2, y: H - 3, 'text-anchor': 'middle' }, '勝差（百分點）→'));
+  box.prepend(svg, el('p', { class: 'src' }, `最深色的第一格是勝差 5 個百分點以內的激戰選區；另有 ${fmt(unc.length)} 個同額競選未畫入。`));
+}
+
 // ===================== 地圖 =====================
 // 邊界為 TopoJSON（data/geo/towns.topo.json，scripts/build_geo.py 產生）；縣市界＝兩側屬不同縣市的鄉鎮共用邊界
 let GEO = null;
@@ -1611,7 +1695,7 @@ function drawMapTable() {
   })));
 }
 
-const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap, mapview: drawMap, lens: applyLens })[p]();
+const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap, mapview: drawMap, lens: applyLens, compet: drawCompet })[p]();
 
 async function main() {
   try {
@@ -1655,6 +1739,10 @@ async function main() {
     $('xr-area').addEventListener('change', loadXref);
     $('xr-party').addEventListener('change', drawXref);
     loadXref();
+    cpAreas();
+    $('cp-type').addEventListener('change', () => { cpAreas(); loadCompet(); });
+    $('cp-area').addEventListener('change', loadCompet);
+    loadCompet();
     fetch('data/geo/towns.topo.json').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then((t) => {
         GEO = decodeTopo(t);
@@ -1668,7 +1756,7 @@ async function main() {
         drawMap();
       })
       .catch((e) => { $('map-info').replaceChildren(el('span', { class: 'bad-mark' }, '邊界資料讀取失敗：' + e.message)); });
-    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); }, 150); });
+    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); drawCompet(); }, 150); });
   } catch (e) {
     const local = location.protocol === 'file:';
     $('status').className = 'status err';
