@@ -13,7 +13,7 @@
     --yes: #3b6fb6; --no: #c2703a;
     --p-kmt: #2b5bb5; --p-dpp: #1f8a4c; --p-tpp: #1a9e9e; --p-ind: #8a8f98; --p-other: #b0874a;
     --p-x1: #8a4fb8; --p-x2: #c2477f; --p-x3: #6f7d1f; --p-x4: #a3522c; --p-x5: #3f6f8f;
-    --map-land: #e2e7ef; --map-hover: #b7c8e6; --map-line: #9aa3b3; --map-coast: #4b5567;
+    --map-land: #e2e7ef; --map-line: #9aa3b3; --map-coast: #4b5567;
     --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
     --serif: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
     color-scheme: light;
@@ -25,7 +25,7 @@
       --yes: #6f9fe0; --no: #e59a64;
       --p-kmt: #5b8bea; --p-dpp: #43b874; --p-tpp: #3cc6c6; --p-ind: #9ba1ab; --p-other: #d1a868;
       --p-x1: #b98ae3; --p-x2: #e67fae; --p-x3: #b2c25a; --p-x4: #e08b62; --p-x5: #7fb0d1;
-      --map-land: #2a3140; --map-hover: #42557a; --map-line: #4d5768; --map-coast: #a3acbb;
+      --map-land: #2a3140; --map-line: #4d5768; --map-coast: #a3acbb;
       color-scheme: dark;
     }
   }
@@ -35,7 +35,7 @@
     --yes: #6f9fe0; --no: #e59a64;
     --p-kmt: #5b8bea; --p-dpp: #43b874; --p-tpp: #3cc6c6; --p-ind: #9ba1ab; --p-other: #d1a868;
     --p-x1: #b98ae3; --p-x2: #e67fae; --p-x3: #b2c25a; --p-x4: #e08b62; --p-x5: #7fb0d1;
-    --map-land: #2a3140; --map-hover: #42557a; --map-line: #4d5768; --map-coast: #a3acbb;
+    --map-land: #2a3140; --map-line: #4d5768; --map-coast: #a3acbb;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
@@ -99,8 +99,17 @@
   .pp input { margin: 0 2px 0 0; accent-color: var(--accent); }
   .pp .sw { margin-right: 0; }
   .map-box { padding: 10px; }
-  .map-svg .tw { fill: var(--map-land); transition: fill .12s; }
-  .map-svg .tw.hot, .map-svg .cg.hot .tw { fill: var(--map-hover); }
+  .map-svg .tw { fill: var(--map-land); transition: fill .2s, opacity .12s; }
+  .map-svg .tw.nodata { fill: var(--panel); }
+  .map-svg .tw.hot, .map-svg .cg.hot .tw { opacity: .7; }
+  .map-svg .hatch-bg { fill: var(--map-land); }
+  .map-svg .hatch-line { stroke: var(--muted); stroke-width: 1.4; }
+  .lens-desc { margin: 0; font-size: 13.5px; max-width: 72ch; }
+  .map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+  .lg-scale { display: inline-flex; align-items: center; gap: 6px; }
+  .lg-bar { display: inline-block; width: 160px; max-width: 40vw; height: 10px; border-radius: 3px; border: 1px solid var(--line); }
+  .sw-hatch { background: repeating-linear-gradient(45deg, var(--map-land) 0 3px, var(--muted) 3px 4.4px); }
+  .sw-nodata { background: var(--panel); border: 1px solid var(--line); }
   .map-svg .mesh-town { fill: none; stroke: var(--map-line); stroke-width: .5; vector-effect: non-scaling-stroke; pointer-events: none; }
   .map-svg .mesh-county { fill: none; stroke: var(--map-coast); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
   .map-svg .mesh-coast { fill: none; stroke: var(--map-coast); stroke-width: .8; vector-effect: non-scaling-stroke; pointer-events: none; }
@@ -150,9 +159,20 @@
   <section class="panel" id="p-map">
     <div class="panel-head">
       <h2>地圖</h2>
-      <div class="views" role="group" aria-label="地圖層級" data-panel="map"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <div class="views" role="group" aria-label="地圖層級" data-panel="map"></div>
+        <div class="views" role="group" aria-label="檢視方式" data-panel="mapview"></div>
+      </div>
     </div>
-    <div class="ctrls">
+    <div class="views lens-bar" role="group" aria-label="地圖透鏡" data-panel="lens"></div>
+    <div class="ctrls" id="lens-opts">
+      <label class="muted" for="lens-type" data-opt="type">選舉</label><select id="lens-type" data-opt="type"></select>
+      <label class="muted" for="lens-party" data-opt="party">政黨</label><select id="lens-party" data-opt="party"></select>
+      <label class="muted" for="lens-a" data-opt="ab">選舉 A</label><select id="lens-a" data-opt="ab"></select>
+      <label class="muted" for="lens-b" data-opt="ab">選舉 B</label><select id="lens-b" data-opt="ab"></select>
+    </div>
+    <p class="lens-desc" id="lens-desc"></p>
+    <div class="ctrls" id="map-zoom-ctrls">
       <label class="muted" for="map-jump">跳到</label><select id="map-jump"><option value="">全臺</option></select>
       <div class="zoom-btns" role="group" aria-label="地圖縮放">
         <button type="button" id="map-zin" aria-label="放大">＋</button>
@@ -163,6 +183,8 @@
     </div>
     <p class="src" id="map-info">讀取邊界資料中…</p>
     <div class="box map-box" id="map-box"></div>
+    <div class="box tablewrap" id="map-table" hidden></div>
+    <div class="map-legend" id="map-legend"></div>
     <p class="src">邊界：內政部國土測繪中心「鄉鎮市區界線（TWD97經緯度）」114/03/18 版（<a href="https://data.gov.tw/dataset/7441" target="_blank" rel="noopener">政府資料開放平臺</a>），依政府資料開放授權條款第 1 版使用；縣市界由鄉鎮的共用邊界推得。東沙、南沙（高雄市旗津區）與釣魚臺列嶼（宜蘭縣頭城鎮）離本島太遠，沒有畫出。</p>
   </section>
 
@@ -385,8 +407,10 @@ const VIEWS = {
   split: [['dumbbell', '啞鈴圖', true], ['diff', '差距長條'], ['table', '表格']],
   xref: [['scatter', '散布圖', true], ['table', '表格']],
   map: [['county', '縣市', true], ['town', '鄉鎮市區']],
+  mapview: [['map', '地圖', true], ['table', '表格']],
+  lens: [['ref', '公投', true], ['win', '政黨版圖'], ['party', '政黨實力'], ['comp', '競爭'], ['turn', '參與'], ['split', '分裂']],
 };
-const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county' };
+const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county', mapview: 'map', lens: 'ref' };
 function setupViews(onChange) {
   document.querySelectorAll('.views').forEach((g) => {
     const p = g.dataset.panel;
@@ -669,15 +693,16 @@ function parseRaces(rows, f) {
       if (byDistrictRow) district = row[0].trim();
     } else if (blank(row[0]) && !blank(row[sc])) {
       cur.stations++;
-      if (!cur.dist.has(district)) cur.dist.set(district, { valid: 0, votes: {} });
+      if (!cur.dist.has(district)) cur.dist.set(district, { valid: 0, votes: {}, cand: {}, cast: 0, electors: 0 });
       const d = cur.dist.get(district);
-      cur.cands.forEach((k) => { const v = n(row[k.col]); k.votes += v; d.votes[k.party] = (d.votes[k.party] || 0) + v; });
-      const valid = n(row[a]);
+      cur.cands.forEach((k) => { const v = n(row[k.col]); k.votes += v; d.votes[k.party] = (d.votes[k.party] || 0) + v; d.cand[k.no] = (d.cand[k.no] || 0) + v; });
+      const valid = n(row[a]), cast = n(row[a + 2]), electors = n(row[a + 6]);
       cur.valid += valid; d.valid += valid;
-      cur.invalid += n(row[a + 1]); cur.cast += n(row[a + 2]); cur.electors += n(row[a + 6]);
+      cur.invalid += n(row[a + 1]); cur.cast += cast; cur.electors += electors; d.cast += cast; d.electors += electors;
     }
   }
   races.forEach((rc) => {
+    rc.county = f.county; rc.sheet = f.sheet;
     rc.name = (f.table === '3-4' || f.table === '3-5') ? `${f.sheet} ${rc.label ?? ''}`.trim() : f.sheet;
     rc.cands.sort((x, y) => y.votes - x.votes);
   });
@@ -1116,7 +1141,11 @@ function setView(p, key) {
 function drawMap() {
   const box = $('map-box');
   if (!GEO) return;
+  const asTable = view.mapview === 'table';
+  box.hidden = asTable; $('map-zoom-ctrls').hidden = asTable; $('map-table').hidden = !asTable;
+  if (asTable) { if (LENS_RESULT && LENS_RESULT.level === view.map) drawMapTable(); else applyLens(); return; }
   box.replaceChildren();
+  MAP_PATHS = [];
   const level = view.map;
   const L = mapLayout(boxWidth(box));
   const F = L.frames.main;
@@ -1130,7 +1159,9 @@ function drawMap() {
   const defs = sv('defs');
   const clip = sv('clipPath', { id: 'map-clip' });
   clip.append(sv('rect', { x: F.x, y: F.y, width: F.w, height: F.h }));
-  defs.append(clip);
+  const hatch = sv('pattern', { id: 'map-hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+  hatch.append(sv('rect', { width: 6, height: 6, class: 'hatch-bg' }), sv('line', { x1: 0, y1: 0, x2: 0, y2: 6, class: 'hatch-line' }));
+  defs.append(clip, hatch);
   const gMain = sv('g', { 'clip-path': 'url(#map-clip)' }), gZoom = sv('g'), gInset = sv('g');
   gMain.append(gZoom);
   svg.append(defs, gInset, gMain);
@@ -1145,9 +1176,13 @@ function drawMap() {
     const d = t.rings.map((r) => 'M' + r.map((pt) => p(pt).join(' ')).join('L') + 'Z').join('');
     if (!groups.has(t.county)) groups.set(t.county, sv('g', { class: 'cg' }));
     const path = sv('path', { d, class: 'tw', 'fill-rule': 'evenodd' });
-    const lines = () => (level === 'county'
-      ? [t.county, `${GEO.towns.filter((x) => x.county === t.county).length} 個鄉鎮市區`, '雙擊放大到這個縣市']
-      : [`${t.county}${t.town}`, `代碼 ${t.code}`]);
+    MAP_PATHS.push({ t, path });
+    const lines = () => {
+      const name = level === 'county' ? t.county : `${t.county}${t.town}`;
+      const rec = LENS_RESULT && LENS_RESULT.level === level ? LENS_RESULT.values.get(lensKey(level, t.county, t.town)) : null;
+      const out = rec ? rec.lines : [name, LENS_RESULT ? LENS_RESULT.missing : '計算中…'];
+      return level === 'county' ? [...out, '雙擊放大到這個縣市'] : out;
+    };
     path.addEventListener('pointermove', (e) => {
       if (drag && moved) return;
       (level === 'county' ? groups.get(t.county) : path).classList.add('hot');
@@ -1259,10 +1294,228 @@ function drawMap() {
 
   const nCounty = new Set(GEO.towns.map((t) => t.county)).size;
   $('map-info').textContent = (level === 'county' ? `${nCounty} 個縣市。` : `${GEO.towns.length} 個鄉鎮市區。`) +
-    '指向或點一下看名稱；滾輪或雙指縮放，放大後可拖曳；雙擊縣市直接放大。';
+    '指向或點一下看數值；滾輪或雙指縮放，放大後可拖曳；雙擊縣市直接放大。';
+  if (LENS_RESULT && LENS_RESULT.level === level) paintLens(); else applyLens();
 }
 
-const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap })[p]();
+// ===================== 地圖透鏡 =====================
+// 每個透鏡回傳 { level, values: Map(地區鍵 → { fill, lines, cells, sort }), legend, head, missing }
+let MAP_PATHS = [], LENS_RESULT = null, LENS_SEQ = 0;
+const lensKey = (level, county, town) => (level === 'county' ? county : `${county}|${town}`);
+const areaName = (level, county, town) => (level === 'county' ? county : `${county}${town}`);
+const mixFill = (c, w) => `color-mix(in srgb, ${c} ${Math.round(Math.max(0, Math.min(100, w)))}%, var(--map-land))`;
+const seqFill = (t) => mixFill('var(--accent)', 12 + 88 * Math.max(0, Math.min(1, t)));
+const divFill = (d, m) => (d >= 0 ? mixFill('var(--yes)', 8 + 92 * Math.min(1, d / m)) : mixFill('var(--no)', 8 + 92 * Math.min(1, -d / m)));
+const typeLabel = (t) => (t === 'ref' ? '公投第22案' : TYPE_NAME[t]);
+const median = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const countiesWith = (t) => [...new Set(FILES.filter((f) => f.group === '計票' && f.table === t).map((f) => f.county))];
+const racesCache = new Map();
+function racesOf(t) {
+  if (!racesCache.has(t)) racesCache.set(t, Promise.all(FILES.filter((f) => f.group === '計票' && f.table === t)
+    .map(async (f) => parseRaces(await loadCSV(f.csv), f))).then((a) => a.flat()).catch((e) => { racesCache.delete(t); throw e; }));
+  return racesCache.get(t);
+}
+// 依層級取各地區的政黨得票（縣市層級＝aggregate 全國；鄉鎮層級＝各縣市 aggregate 合併）
+async function areasOf(t, level) {
+  if (level === 'county') return (await aggregate(t, '')).areas;
+  const out = new Map();
+  (await Promise.all(countiesWith(t).map(async (c) => [c, await aggregate(t, c)])))
+    .forEach(([c, g]) => g.areas.forEach((A, town) => out.set(`${c}|${town}`, A)));
+  return out;
+}
+const gradient = (f) => `linear-gradient(to right, ${[0, .25, .5, .75, 1].map((s) => f(s)).join(', ')})`;
+const candTop = (cands, votesOf) => [...cands].map((k) => ({ ...k, v: votesOf(k) })).sort((a, b) => b.v - a.v);
+
+const LENSES = {
+  ref: {
+    desc: '公投第22案同意率（同意 ÷ 有效票）。以 50% 為分界：藍＝同意較多，橘＝不同意較多，越深差距越大。',
+    opts: [],
+    async compute(level) {
+      const values = new Map();
+      const put = (county, town, x) => {
+        const v = x.agree / x.valid;
+        values.set(lensKey(level, county, town), { v, lines: [areaName(level, county, town), `同意率 ${pct(v)}%`, `同意 ${fmt(x.agree)}／不同意 ${fmt(x.disagree)}`, `同意票占投票權人 ${pct(x.agree / x.electors)}%`],
+          cells: [areaName(level, county, town), fmt(x.agree), fmt(x.disagree), fmt(x.valid), pct(v), link(R.find((r) => r.county === county).csv, 'CSV')] });
+      };
+      R.forEach((r) => (level === 'county' ? put(r.county, null, r) : r.dist.forEach((d, town) => put(r.county, town, d))));
+      const m = Math.max(.05, Math.ceil(Math.max(...[...values.values()].map((x) => Math.abs(x.v - .5))) * 20) / 20);
+      values.forEach((x) => { x.fill = divFill(x.v - .5, m); });
+      return { values, head: [['地區'], ['同意', 1], ['不同意', 1], ['有效票', 1], ['同意率 %', 1], ['原始資料']],
+        legend: { grad: gradient((s) => divFill((s * 2 - 1) * m, m)), lo: pct(.5 - m, 0) + '%', mid: '50%', hi: pct(.5 + m, 0) + '%' } };
+    },
+  },
+  win: {
+    desc: '各地區領先的政黨。單一選區看最高票者，顏色越淡表示領先越少；多個選區（鄉鎮市長、村里長的縣市或鄉鎮彙整）看贏得最多席的政黨，顏色越淡表示席次越分散。',
+    opts: ['type'], types: ['3-1', '3-3', '3-5'],
+    async compute(level) {
+      const t = $('lens-type').value, races = await racesOf(t), values = new Map(), seen = new Set();
+      const single = (key, name, cs, valid, csv) => {
+        const [a, b] = cs; const margin = b ? (a.v - b.v) / valid : null; seen.add(a.party);
+        values.set(key, { v: margin ?? 1, fill: mixFill(pColor(a.party), 35 + 65 * Math.min(1, (margin ?? .3) / .3)),
+          lines: [name, `${a.name}（${pLabel(a.party)}）`, margin === null ? '同額競選' : `領先 ${pct(margin)} 個百分點`],
+          cells: [name, a.name, pLabel(a.party), pct(a.v / valid), margin === null ? '同額' : pct(margin), csv ? link(csv, 'CSV') : ''] });
+      };
+      if (t === '3-1') {
+        races.forEach((rc) => {
+          if (level === 'county') single(rc.county, rc.county, candTop(rc.cands, (k) => k.votes), rc.valid, rc.csv);
+          else rc.dist.forEach((d, town) => single(`${rc.county}|${town}`, `${rc.county}${town}`, candTop(rc.cands, (k) => d.cand[k.no] || 0), d.valid, rc.csv));
+        });
+      } else {
+        const groups = new Map();
+        races.forEach((rc) => { const k = lensKey(level, rc.county, rc.sheet); if (!groups.has(k)) groups.set(k, { rc: [], county: rc.county, town: rc.sheet }); groups.get(k).rc.push(rc); });
+        groups.forEach((g, key) => {
+          const name = areaName(level, g.county, g.town);
+          if (g.rc.length === 1) { const rc = g.rc[0]; single(key, name, candTop(rc.cands, (k) => k.votes), rc.valid, rc.csv); return; }
+          const wins = new Map(); g.rc.forEach((rc) => wins.set(rc.cands[0].party, (wins.get(rc.cands[0].party) || 0) + 1));
+          const ranked = [...wins].sort((a, b) => b[1] - a[1]), share = ranked[0][1] / g.rc.length; seen.add(ranked[0][0]);
+          values.set(key, { v: share, fill: mixFill(pColor(ranked[0][0]), 35 + 65 * share),
+            lines: [name, ...ranked.slice(0, 3).map(([p, n]) => `${pLabel(p)} ${n} 席`), `共 ${g.rc.length} 席`],
+            cells: [name, `${ranked[0][1]}／${g.rc.length} 席`, pLabel(ranked[0][0]), pct(share), '—', ''] });
+        });
+      }
+      return { values, head: [['地區'], ['最高票／最多席'], ['政黨'], ['得票率或席次比 %', 1], ['領先（百分點）', 1], ['原始資料']],
+        legend: { swatches: [...seen].map((p) => [pColor(p), pLabel(p)]), note: '顏色越淡＝領先越少或席次越分散' },
+        missing: `沒有${typeLabel(t)}選舉` };
+    },
+  },
+  party: {
+    desc: '某政黨的得票率（該黨所有候選人得票 ÷ 有效票），越深越高。斜線＝該黨在這裡沒有推出候選人，不是 0%。',
+    opts: ['type', 'party'], types: ['3-1', '3-2', '3-3', '3-4', '3-5'],
+    async compute(level) {
+      const t = $('lens-type').value;
+      fillParties($('lens-party'), (await aggregate(t, '')).parties);
+      const p = $('lens-party').value, areas = await areasOf(t, level), values = new Map();
+      areas.forEach((A, key) => {
+        const [county, town] = key.split('|'), name = areaName(level, county, town), v = shareOf(A, p);
+        values.set(key, { v: v ?? -1, hatch: v === null, lines: [name, v === null ? `${pLabel(p)}未推出候選人` : `${pLabel(p)} ${pct(v)}%`, `${fmt(A.votes[p] || 0)} 票／有效票 ${fmt(A.valid)}`],
+          cells: [name, v === null ? '未推出' : fmt(A.votes[p] || 0), fmt(A.valid), v === null ? '—' : pct(v)] });
+      });
+      const max = Math.max(.05, ...[...values.values()].map((x) => x.v));
+      values.forEach((x) => { if (!x.hatch) x.fill = seqFill(x.v / max); });
+      return { values, head: [['地區'], [`${pLabel(p)}得票`, 1], ['有效票', 1], ['得票率 %', 1]],
+        legend: { grad: gradient((s) => seqFill(s)), lo: '0%', hi: pct(max, 0) + '%', hatch: '未推出候選人' }, missing: `沒有${typeLabel(t)}選舉` };
+    },
+  },
+  comp: {
+    desc: '競爭程度＝第一名減第二名的得票差（占有效票的百分點），越深越接近。多個選區的地區取勝差中位數；全部同額競選的地區用斜線。',
+    opts: ['type'], types: ['3-1', '3-3', '3-5'],
+    async compute(level) {
+      const t = $('lens-type').value, races = await racesOf(t), values = new Map(), groups = new Map();
+      const add = (key, name, margin, csv) => { if (!groups.has(key)) groups.set(key, { name, m: [], u: 0, csv }); const g = groups.get(key); margin === null ? g.u++ : g.m.push(margin); };
+      races.forEach((rc) => {
+        if (t === '3-1' && level === 'town') {
+          rc.dist.forEach((d, town) => { const [a, b] = candTop(rc.cands, (k) => d.cand[k.no] || 0); add(`${rc.county}|${town}`, `${rc.county}${town}`, b ? (a.v - b.v) / d.valid : null, rc.csv); });
+        } else {
+          const [a, b] = rc.cands;
+          add(lensKey(level, rc.county, rc.sheet), areaName(level, rc.county, rc.sheet), b ? (a.votes - b.votes) / rc.valid : null, rc.csv);
+        }
+      });
+      groups.forEach((g, key) => {
+        const v = g.m.length ? median(g.m) : null, many = g.m.length + g.u > 1;
+        values.set(key, { v: v ?? 1, hatch: v === null, fill: v === null ? null : seqFill(1 - Math.min(1, v / .4)),
+          lines: [g.name, v === null ? '全部同額競選' : `${many ? '勝差中位數' : '勝差'} ${pct(v)} 個百分點`, ...(many ? [`有競爭 ${g.m.length} 席、同額 ${g.u} 席`] : [])],
+          cells: [g.name, v === null ? '—' : pct(v), g.m.length, g.u, g.csv && t === '3-1' ? link(g.csv, 'CSV') : ''] });
+      });
+      return { values, head: [['地區'], ['勝差（百分點）', 1], ['有競爭', 1], ['同額競選', 1], ['原始資料']],
+        legend: { grad: gradient((s) => seqFill(1 - s)), lo: '0（最接近）', hi: '40 以上', hatch: '全部同額競選' }, missing: `沒有${typeLabel(t)}選舉`, asc: true };
+    },
+  },
+  turn: {
+    desc: '投票率＝投票數 ÷ 選舉人數（公投為投票權人數），越深越高；色階依目前地圖上的最低到最高值。',
+    opts: ['type'], types: ['3-1', 'ref'],
+    async compute(level) {
+      const t = $('lens-type').value, values = new Map();
+      const put = (county, town, cast, electors, csv) => {
+        const name = areaName(level, county, town), v = cast / electors;
+        values.set(lensKey(level, county, town), { v, lines: [name, `投票率 ${pct(v)}%`, `投票數 ${fmt(cast)}／${t === 'ref' ? '投票權人' : '選舉人數'} ${fmt(electors)}`],
+          cells: [name, fmt(cast), fmt(electors), pct(v), link(csv, 'CSV')] });
+      };
+      if (t === 'ref') R.forEach((r) => (level === 'county' ? put(r.county, null, r.cast, r.electors, r.csv) : r.dist.forEach((d, town) => put(r.county, town, d.cast, d.electors, r.csv))));
+      else (await racesOf('3-1')).forEach((rc) => (level === 'county' ? put(rc.county, null, rc.cast, rc.electors, rc.csv) : rc.dist.forEach((d, town) => put(rc.county, town, d.cast, d.electors, rc.csv))));
+      const vs = [...values.values()].map((x) => x.v), lo = Math.min(...vs), hi = Math.max(...vs);
+      values.forEach((x) => { x.fill = seqFill((x.v - lo) / ((hi - lo) || 1)); });
+      return { values, head: [['地區'], ['投票數', 1], [t === 'ref' ? '投票權人' : '選舉人數', 1], ['投票率 %', 1], ['原始資料']],
+        legend: { grad: gradient((s) => seqFill(s)), lo: pct(lo) + '%', hi: pct(hi) + '%' } };
+    },
+  },
+  split: {
+    desc: '同一政黨在兩種選舉的得票率差（選舉 B − 選舉 A，百分點）。藍＝B 較高，橘＝A 較高；斜線＝有一種選舉沒有推出候選人。',
+    opts: ['party', 'ab'],
+    async compute(level) {
+      const a = $('lens-a').value, b = $('lens-b').value;
+      const [ga, gb] = await Promise.all([aggregate(a, ''), aggregate(b, '')]);
+      fillParties($('lens-party'), mergeParties(ga.parties.filter(([p]) => gb.parties.some(([q]) => q === p))));
+      const p = $('lens-party').value, [A, B] = await Promise.all([areasOf(a, level), areasOf(b, level)]), values = new Map();
+      new Set([...A.keys(), ...B.keys()]).forEach((key) => {
+        const [county, town] = key.split('|'), name = areaName(level, county, town);
+        const sa = shareOf(A.get(key), p), sb = shareOf(B.get(key), p), d = sa === null || sb === null ? null : sb - sa;
+        values.set(key, { v: d ?? 0, hatch: d === null, lines: [name, `${typeLabel(a)} ${sa === null ? '未推出' : pct(sa) + '%'}`, `${typeLabel(b)} ${sb === null ? '未推出' : pct(sb) + '%'}`, ...(d === null ? [] : [`差距 ${d >= 0 ? '+' : ''}${pct(d)} 個百分點`])],
+          cells: [name, sa === null ? '未推出' : pct(sa), sb === null ? '未推出' : pct(sb), d === null ? '—' : (d >= 0 ? '+' : '') + pct(d)] });
+      });
+      const m = Math.max(.05, Math.ceil(Math.max(...[...values.values()].filter((x) => !x.hatch).map((x) => Math.abs(x.v)), 0) * 20) / 20);
+      values.forEach((x) => { if (!x.hatch) x.fill = divFill(x.v, m); });
+      return { values, head: [['地區'], [typeLabel(a) + ' %', 1], [typeLabel(b) + ' %', 1], ['差距（百分點）', 1]],
+        legend: { grad: gradient((s) => divFill((s * 2 - 1) * m, m)), lo: `A 高 ${pct(m, 0)}`, mid: '0', hi: `B 高 ${pct(m, 0)}`, hatch: '有一種選舉未推出' }, missing: '兩種選舉都沒有這個地區' };
+    },
+  },
+};
+
+function syncLensOpts() {
+  const L = LENSES[view.lens];
+  document.querySelectorAll('#lens-opts [data-opt]').forEach((e) => { e.hidden = !L.opts.includes(e.dataset.opt); });
+  if (L.types) {
+    const sel = $('lens-type'), keep = sel.value;
+    sel.replaceChildren(...L.types.map((t) => new Option(typeLabel(t), t)));
+    sel.value = L.types.includes(keep) ? keep : L.types[0];
+  }
+  $('lens-desc').textContent = L.desc;
+}
+
+async function applyLens() {
+  if (!GEO || !FILES.length) return;
+  const seq = ++LENS_SEQ, level = view.map;
+  syncLensOpts();
+  $('map-legend').replaceChildren(el('span', { class: 'muted' }, '計算中…'));
+  try {
+    const res = await LENSES[view.lens].compute(level);
+    if (seq !== LENS_SEQ) return;
+    LENS_RESULT = { ...res, level, missing: res.missing || '無資料' };
+  } catch (e) {
+    if (seq === LENS_SEQ) $('map-legend').replaceChildren(el('span', { class: 'bad-mark' }, '計算失敗：' + e.message));
+    return;
+  }
+  paintLens(); drawLegend();
+  if (view.mapview === 'table') drawMapTable();
+}
+
+function paintLens() {
+  const R2 = LENS_RESULT; if (!R2) return;
+  MAP_PATHS.forEach(({ t, path }) => {
+    const rec = R2.values.get(lensKey(R2.level, t.county, t.town));
+    path.classList.toggle('nodata', !rec);
+    path.style.fill = !rec ? '' : rec.hatch ? 'url(#map-hatch)' : rec.fill;
+  });
+}
+
+function drawLegend() {
+  const g = LENS_RESULT.legend, kids = [];
+  if (g.grad) kids.push(el('span', { class: 'lg-scale' }, el('span', { class: 'num' }, g.lo), el('span', { class: 'lg-bar', style: `background:${g.grad}` }), el('span', { class: 'num' }, g.hi)));
+  if (g.mid) kids.push(el('span', { class: 'muted' }, `中間＝${g.mid}`));
+  (g.swatches || []).forEach(([c, label]) => kids.push(el('span', {}, el('span', { class: 'sw', style: `background:${c}` }), label)));
+  if (g.note) kids.push(el('span', { class: 'muted' }, g.note));
+  if (g.hatch) kids.push(el('span', {}, el('span', { class: 'sw sw-hatch' }), g.hatch));
+  const lvl = LENS_RESULT.level;
+  if (GEO.towns.some((t) => !LENS_RESULT.values.has(lensKey(lvl, t.county, t.town)))) kids.push(el('span', {}, el('span', { class: 'sw sw-nodata' }), LENS_RESULT.missing));
+  $('map-legend').replaceChildren(...kids);
+}
+
+function drawMapTable() {
+  const R2 = LENS_RESULT; if (!R2) return;
+  const recs = [...R2.values.values()].sort((a, b) => (a.hatch - b.hatch) || (R2.asc ? a.v - b.v : b.v - a.v));
+  $('map-table').replaceChildren(table(R2.head, recs.map((x) => x.cells)));
+}
+
+const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap, mapview: drawMap, lens: applyLens })[p]();
 
 async function main() {
   try {
@@ -1309,6 +1562,8 @@ async function main() {
     fetch('data/geo/towns.topo.json').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then((t) => {
         GEO = decodeTopo(t);
+        typeOptions($('lens-a'), '3-1'); typeOptions($('lens-b'), '3-2');
+        ['lens-type', 'lens-party', 'lens-a', 'lens-b'].forEach((id) => $(id).addEventListener('change', applyLens));
         $('map-jump').append(...[...new Set(GEO.towns.map((x) => x.county))].map((c) => new Option(c)));
         $('map-jump').addEventListener('change', () => MAPAPI?.jump($('map-jump').value));
         $('map-zin').addEventListener('click', () => MAPAPI?.zoomIn());
