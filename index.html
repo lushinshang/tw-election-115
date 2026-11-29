@@ -39,6 +39,7 @@
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 var(--font); }
   a { color: var(--link); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -130,6 +131,17 @@
   .map-svg .inset-frame { fill: none; stroke: var(--line); }
   .map-svg text.inset-label { fill: var(--muted); font-size: 11px; }
   @media (prefers-reduced-motion: reduce) { .map-svg .tw { transition: none; } }
+  .wrap > header { order: 0; } .wrap > #status { order: 1; } .wrap > #theme-bar { order: 2; } .wrap > #p-files { order: 900; } .wrap > footer { order: 1000; }
+  .theme-bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--bg); padding-block: 8px; margin-block: -8px;
+    display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--line); min-width: 0; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 21; background: var(--bg); }
+  .themes { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; align-self: flex-start; scrollbar-width: none; }
+  .themes::-webkit-scrollbar, .shortcuts::-webkit-scrollbar { display: none; }
+  .themes button { white-space: nowrap; font-size: 14px; padding: 6px 14px; }
+  .shortcuts { display: flex; gap: 4px 14px; overflow-x: auto; white-space: nowrap; font-size: 13px; scrollbar-width: none; }
+  .shortcuts a { color: var(--muted); text-decoration: none; padding: 2px 0; }
+  .shortcuts a:hover { color: var(--fg); text-decoration: underline; }
+  .wrap > section, .wrap > .tiles { scroll-margin-top: 104px; }
   .sub-h { font-size: 14px; margin: 12px 0 6px; }
   .sub-h:first-child { margin-top: 0; }
   footer { color: var(--muted); font-size: 13px; line-height: 1.8; border-top: 1px solid var(--line); padding-top: 16px; }
@@ -145,6 +157,11 @@
   </header>
 
   <div class="status" id="status">讀取 CSV 中…</div>
+
+  <nav class="theme-bar" id="theme-bar" aria-label="主題">
+    <div class="views themes" id="themes" role="group" aria-label="主題透鏡"></div>
+    <div class="shortcuts" id="shortcuts" aria-label="本主題的區塊"></div>
+  </nav>
 
   <div class="tiles" id="kpis"></div>
 
@@ -459,7 +476,7 @@ const VIEWS = {
 };
 const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county', mapview: 'map', lens: 'ref', compet: 'hist', tdist: 'hist' };
 function setupViews(onChange) {
-  document.querySelectorAll('.views').forEach((g) => {
+  document.querySelectorAll('.views[data-panel]').forEach((g) => {
     const p = g.dataset.panel;
     g.replaceChildren(...VIEWS[p].map(([key, label, rec]) => {
       const b = el('button', { type: 'button', 'aria-pressed': String(view[p] === key), title: rec ? '推薦：最適合這份資料的呈現' : '' },
@@ -1853,7 +1870,8 @@ async function main() {
         drawMap();
       })
       .catch((e) => { $('map-info').replaceChildren(el('span', { class: 'bad-mark' }, '邊界資料讀取失敗：' + e.message)); });
-    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); drawCompet(); drawTurnoutDist(); }, 150); });
+    DATA_READY = true;
+    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(redrawAll, 150); });
   } catch (e) {
     const local = location.protocol === 'file:';
     $('status').className = 'status err';
@@ -1863,7 +1881,61 @@ async function main() {
     $('lede').textContent = '資料未載入。';
   }
 }
-main();
+
+// ===================== 整頁主題透鏡 =====================
+// [代碼, 名稱, 推薦, 顯示的區塊（依序；null＝全部）, 預設地圖透鏡]
+const THEMES = [
+  ['overview', '總覽', true, ['kpis', 'p-mayor', 'p-map', 'p-ref'], 'ref'],
+  ['referendum', '公投', false, ['kpis', 'p-ref', 'p-map', 'p-xref', 'p-turnout'], 'ref'],
+  ['party', '政黨', false, ['p-mayor', 'p-cand', 'p-compare', 'p-split', 'p-map'], 'win'],
+  ['local', '地方選舉', false, ['p-local', 'p-compet', 'p-map'], 'comp'],
+  ['turnout', '投票參與', false, ['p-turnout', 'p-map'], 'turn'],
+  ['all', '全部', false, null, 'ref'],
+];
+const ALL_SECTIONS = ['kpis', 'p-mayor', 'p-ref', 'p-map', 'p-cand', 'p-local', 'p-compet', 'p-turnout', 'p-compare', 'p-split', 'p-xref'];
+const SECTION_NAME = { kpis: '摘要', 'p-mayor': '縣市長', 'p-ref': '公投各縣市', 'p-map': '地圖', 'p-cand': '候選人', 'p-local': '議員／鄉鎮／村里', 'p-compet': '競爭程度',
+  'p-turnout': '投票率分布', 'p-compare': '政黨比較', 'p-split': '選票分裂', 'p-xref': '公投×政黨', 'p-files': '資料檔案' };
+let DATA_READY = false, THEME = null;
+function redrawAll() {
+  if (!DATA_READY) return;
+  drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); drawCompet(); drawTurnoutDist();
+}
+const themeSections = (key) => THEMES.find((x) => x[0] === key)[3] || ALL_SECTIONS;
+
+function applyTheme(key) {
+  const th = THEMES.find((x) => x[0] === key) || THEMES[0], changed = THEME !== th[0];
+  THEME = th[0];
+  const show = themeSections(THEME);
+  ALL_SECTIONS.forEach((id) => { const e = $(id); e.hidden = !show.includes(id); e.style.order = show.includes(id) ? 10 + show.indexOf(id) : ''; });
+  document.querySelectorAll('#themes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === THEME)));
+  $('shortcuts').replaceChildren(...[...show, 'p-files'].map((id) => el('a', { href: '#' + id }, SECTION_NAME[id])));
+  if (changed) {
+    if (GEO) { if (view.lens !== th[4]) setView('lens', th[4]); } else view.lens = th[4];
+    if (THEME === 'referendum' && $('td-type').value !== 'ref') $('td-type').value = 'ref';
+    requestAnimationFrame(redrawAll); // 區塊顯示出來後才量得到寬度
+  }
+}
+
+function routeHash(scroll) {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (THEMES.some((x) => x[0] === h)) { applyTheme(h); if (scroll) scrollTo({ top: 0 }); return; }
+  if (h && (ALL_SECTIONS.includes(h) || h === 'p-files')) {
+    if (h !== 'p-files' && !themeSections(THEME || 'overview').includes(h)) applyTheme('all');
+    else if (!THEME) applyTheme('overview');
+    requestAnimationFrame(() => $(h)?.scrollIntoView());
+    return;
+  }
+  if (!THEME) applyTheme('overview');
+}
+
+$('themes').replaceChildren(...THEMES.map(([key, label, rec]) => {
+  const b = el('button', { type: 'button', 'data-theme': key, 'aria-pressed': 'false' }, label, rec ? el('span', { class: 'rec' }, '（推薦）') : null);
+  b.addEventListener('click', () => { history.replaceState(null, '', '#' + key); applyTheme(key); $('theme-bar').scrollIntoView({ block: 'start' }); });
+  return b;
+}));
+addEventListener('hashchange', () => routeHash(false));
+routeHash(false);
+main().then(() => { if (location.hash) routeHash(false); });
 </script>
 </body>
 </html>
