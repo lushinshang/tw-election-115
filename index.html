@@ -12,6 +12,8 @@
     --bg: #f6f7f9; --panel: #ffffff; --fg: #1c2230; --muted: #5b6475; --line: #dde2ea;
     --accent: #355c96; --grid: #e9ecf1; --ref: #8891a2; --ok: #2e7d4f; --bad: #b3261e; --link: #2c5ca6;
     --yes: #257de0; --no: #dc3c3d;
+    /* 候選人類別色（同黨多人時用）：dataviz 類別色 1–4、7 槽＋中性灰「其他」，validate_palette 相鄰 CVD／一般視覺皆過（灰為刻意的無彩度） */
+    --c-1: #257de0; --c-2: #f47230; --c-3: #00b894; --c-4: #f2a600; --c-5: #6a4ce2; --c-other: #8a8f99;
     /* 政黨色：dataviz validate_palette --pairs all 淺／深色皆通過（一般視覺兩兩色差 ≥ 17、色盲模擬 ≥ 9.5，OKLab×100）；
        國民黨、民進黨、民眾黨以明暗拉開；無黨籍與「其他政黨」另以色差 ≥ 18 挑選；色塊上的文字色由 pInk() 依對比自動挑 */
     --p-kmt: #034da8; --p-dpp: #097f23; --p-tpp: #31c8c9; --p-ind: #2e2e2e; --p-other: #eba0a5;
@@ -29,6 +31,7 @@
       --bg: #13161c; --panel: #1b1f27; --fg: #e5e8ee; --muted: #99a2b1; --line: #2c323d;
       --accent: #8eaee4; --grid: #252a34; --ref: #7c8595; --ok: #5cc48a; --bad: #f2867d; --link: #8fb4f0;
       --yes: #519ced; --no: #eb6263;
+      --c-1: #338ced; --c-2: #e76624; --c-3: #00a888; --c-4: #d28e05; --c-5: #9887ef; --c-other: #5d6370;
       --p-kmt: #105bbe; --p-dpp: #079f2b; --p-tpp: #2cb3b3; --p-ind: #dedede; --p-other: #645323;
       --p-x1: #c2367a; --p-x2: #b06ee8;
       --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #519ced; --seq-4: #84b9f3; --seq-5: #b6d5f8;
@@ -41,6 +44,7 @@
     --bg: #13161c; --panel: #1b1f27; --fg: #e5e8ee; --muted: #99a2b1; --line: #2c323d;
     --accent: #8eaee4; --grid: #252a34; --ref: #7c8595; --ok: #5cc48a; --bad: #f2867d; --link: #8fb4f0;
     --yes: #519ced; --no: #eb6263;
+    --c-1: #338ced; --c-2: #e76624; --c-3: #00a888; --c-4: #d28e05; --c-5: #9887ef; --c-other: #5d6370;
     --p-kmt: #105bbe; --p-dpp: #079f2b; --p-tpp: #2cb3b3; --p-ind: #dedede; --p-other: #645323;
     --p-x1: #c2367a; --p-x2: #b06ee8;
     --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #519ced; --seq-4: #84b9f3; --seq-5: #b6d5f8;
@@ -178,6 +182,9 @@
   #ex-brush[aria-pressed="true"] { background: var(--accent); color: var(--panel); border-color: var(--accent); }
   .ex-svg.brushing { touch-action: none; cursor: crosshair; }
   .ex-svg rect.brush { fill: color-mix(in srgb, var(--accent) 15%, transparent); stroke: var(--accent); stroke-dasharray: 4 3; }
+  .st-svg .st-seg { stroke: var(--panel); stroke-width: .6px; }
+  .st-svg .st-row:hover .st-seg { opacity: .8; }
+  .st-svg .st-hit { cursor: pointer; }
   .th-sort { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
   .sub-h { font-size: 14px; margin: 12px 0 6px; }
   .sub-h:first-child { margin-top: 0; }
@@ -394,6 +401,23 @@
     <p class="src">每個點是一個地區，指標的算法和地圖透鏡相同。點一下加入選取；按住滑鼠拖曳可框選一群點（手機請先開「框選模式」）。相關不等於因果，地區層級的關係也不能推論個別選民的行為。</p>
   </section>
 
+  <section class="panel" id="p-stations">
+    <div class="panel-head">
+      <h2>各投開票所的候選人得票</h2>
+      <div class="views" role="group" aria-label="圖表類型" data-panel="stations"></div>
+    </div>
+    <div class="ctrls">
+      <label class="muted" for="st-type">選舉</label>
+      <select id="st-type"><option value="3-1">縣市長</option><option value="ref">公投第22案</option><option value="3-2">縣市議員</option><option value="3-3">鄉鎮市長</option><option value="3-4">鄉鎮市民代表</option><option value="3-5">村里長</option></select>
+      <label class="muted" for="st-county">縣市</label><select id="st-county"></select>
+      <label class="muted" for="st-unit" id="st-unit-label">鄉鎮市區</label><select id="st-unit"></select>
+      <label class="muted" for="st-town" data-role="town">只看</label><select id="st-town" data-role="town"></select>
+    </div>
+    <p class="src" id="st-info"></p>
+    <div class="box" id="st-box"></div>
+    <p class="src">每一條是一個投開票所，依候選人分段；指向（或點一下）看各候選人票數。顏色：各候選人政黨不同時用政黨色；同黨多人時改用各自的顏色，前 5 位以外合併為「其他」（表格列出全部）。</p>
+  </section>
+
   <section class="panel" id="p-files">
     <h2>資料檔案</h2>
     <p class="muted">每個 CSV 是中選會原始 xls／xlsx 的一個分頁另存而成，數字與原檔逐格相同，沒有增刪或改寫；頁面上的合計與比率，都是開啟時由這些票數算出。清單：<a href="data/manifest.json">data/manifest.json</a>；轉檔程式：<code>scripts/build.py</code>。</p>
@@ -539,7 +563,8 @@ function parseRef(rows, meta) {
     const row = rows[r];
     if (!blank(row[2])) {
       stations++;
-      list.push({ county: meta.county, town: district, village: row[1].trim(), no: row[2].trim(), cast: n(row[cols.cast]), electors: n(row[cols.electors]), csv: meta.csv });
+      list.push({ county: meta.county, town: district, village: row[1].trim(), no: row[2].trim(), cast: n(row[cols.cast]), electors: n(row[cols.electors]), csv: meta.csv,
+        agree: n(row[cols.agree]), disagree: n(row[cols.disagree]), valid: n(row[cols.valid]) });
       if (!dist.has(district)) dist.set(district, Object.fromEntries(Object.keys(cols).map((k) => [k, 0])));
       const d = dist.get(district);
       for (const k in cols) { const v = n(row[cols[k]]); st[k] += v; d[k] += v; }
@@ -563,9 +588,10 @@ const VIEWS = {
   compet: [['hist', '直方圖', true], ['closest', '最接近 20 名'], ['table', '表格']],
   explore: [['scatter', '散布圖', true], ['table', '表格']],
   tdist: [['hist', '直方圖', true], ['box', '各地區箱形圖'], ['ext', '極端值']],
+  stations: [['stack', '得票數', true], ['share', '得票率'], ['table', '表格']],
   lens: [['ref', '公投', true], ['win', '政黨版圖'], ['party', '政黨實力'], ['comp', '競爭'], ['turn', '參與'], ['split', '分裂']],
 };
-const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county', mapview: 'map', shape: 'geo', lens: 'ref', compet: 'hist', tdist: 'hist', explore: 'scatter' };
+const view = { mayor: 'waffle', ref: 'bar', cand: 'bar', local: 'bar', cmp: 'dot', split: 'dumbbell', xref: 'scatter', map: 'county', mapview: 'map', shape: 'geo', lens: 'ref', compet: 'hist', tdist: 'hist', explore: 'scatter', stations: 'stack' };
 function setupViews(onChange) {
   document.querySelectorAll('.views[data-panel]').forEach((g) => {
     const p = g.dataset.panel;
@@ -869,7 +895,7 @@ function parseRaces(rows, f) {
         const [no, name, party] = row[c].split('\n').map((s) => s.trim());
         cands.push({ col: c, no: Number(no), name: name || '（原始表未填姓名）', party, votes: 0 });
       }
-      cur = { label: null, csv: f.csv, cands, valid: 0, invalid: 0, cast: 0, electors: 0, stations: 0, dist: new Map() };
+      cur = { label: null, csv: f.csv, cands, valid: 0, invalid: 0, cast: 0, electors: 0, stations: 0, dist: new Map(), list: [] };
       races.push(cur);
     } else if (!cur) continue;
     else if (!blank(row[0]) && blank(row[sc])) {
@@ -881,9 +907,11 @@ function parseRaces(rows, f) {
       const d = cur.dist.get(district);
       cur.cands.forEach((k) => { const v = n(row[k.col]); k.votes += v; d.votes[k.party] = (d.votes[k.party] || 0) + v; d.cand[k.no] = (d.cand[k.no] || 0) + v; });
       const valid = n(row[a]), cast = n(row[a + 2]), electors = n(row[a + 6]);
+      // 各投開票所明細（投開票所分頁用）：村里長的村里＝選區本身；votes 以號次為鍵
+      cur.list.push({ town: district, village: v5 ? cur.label || '' : row[1].trim(), no: row[sc].trim(), votes: Object.fromEntries(cur.cands.map((k) => [k.no, n(row[k.col])])), valid, cast, electors });
       cur.valid += valid; d.valid += valid;
       cur.invalid += n(row[a + 1]); cur.cast += cast; cur.electors += electors; d.cast += cast; d.electors += electors;
-    }
+    } else if (!v5 && blank(row[0]) && blank(row[sc]) && !blank(row[1]) && cur.list.length) cur.list[cur.list.length - 1].village += row[1].trim(); // 跨村里投開票所的延續列
   }
   races.forEach((rc) => {
     rc.county = f.county; rc.sheet = f.sheet;
@@ -899,6 +927,144 @@ const loadCSV = (path) => {
   if (!csvCache.has(path)) csvCache.set(path, fetch(encodeURI(path)).then((r) => { if (!r.ok) throw new Error(`${path}：HTTP ${r.status}`); return r.text(); }).then(parseCSV));
   return csvCache.get(path);
 };
+
+// ===================== 投開票所明細 =====================
+// 回傳某類選舉、某縣市的「單位」清單：每個單位＝一組可以並排比較的投開票所（同一批候選人）
+//   縣市長、公投：一個鄉鎮市區一個單位；議員、鄉鎮市長、民代、村里長：一個選區（村里長＝一個村里）一個單位
+// 每個單位 { key, group, label, cands:[{no,name,party}], list:[{town, village, no, votes:{號次:票數}, valid, cast, electors}], csv }
+async function stationUnits(t, county) {
+  if (t === 'ref') {
+    const r = R.find((x) => x.county === county); if (!r) return [];
+    const cands = [{ no: 1, name: '同意', party: '同意' }, { no: 2, name: '不同意', party: '不同意' }];
+    return [...new Set(r.list.map((s) => s.town))].map((town) => ({ key: town, group: '', label: town, cands, csv: r.csv,
+      list: r.list.filter((s) => s.town === town).map((s) => ({ ...s, votes: { 1: s.agree, 2: s.disagree } })) }));
+  }
+  const fs = FILES.filter((f) => f.group === '計票' && f.table === t && f.county === county);
+  const races = (await Promise.all(fs.map(async (f) => parseRaces(await loadCSV(f.csv), f)))).flat();
+  if (t === '3-1') {
+    const rc = races[0]; if (!rc) return [];
+    return [...new Set(rc.list.map((s) => s.town))].map((town) => ({ key: town, group: '', label: town, cands: rc.cands, csv: rc.csv, list: rc.list.filter((s) => s.town === town) }));
+  }
+  // 選區：3-4、3-5 依鄉鎮市區分組（村里長一個鄉鎮動輒數十個村里）
+  return races.map((rc, i) => ({ key: `${rc.sheet}|${rc.label ?? i}`, group: t === '3-4' || t === '3-5' ? rc.sheet : '', label: t === '3-4' || t === '3-5' ? (rc.label || rc.sheet) : rc.name, cands: rc.cands, csv: rc.csv, list: rc.list }));
+}
+
+let ST = null, ST_SEQ = 0, ST_PENDING = null;
+const ST_MAXC = 5, ST_BIG = 400; // 圖上最多畫幾位候選人；單位超過幾所時預設只看一個鄉鎮市區
+const ST_UNIT_LABEL = { '3-1': '鄉鎮市區', ref: '鄉鎮市區', '3-2': '選區', '3-3': '鄉鎮市', '3-4': '選區', '3-5': '村里' };
+function stCounties() {
+  const t = $('st-type').value, sel = $('st-county'), keep = sel.value;
+  const cs = t === 'ref' ? R.map((r) => r.county) : [...new Set(FILES.filter((f) => f.group === '計票' && f.table === t).map((f) => f.county))];
+  sel.replaceChildren(...cs.map((c) => new Option(c)));
+  sel.value = cs.includes(keep) ? keep : cs.includes('臺北市') ? '臺北市' : cs[0];
+  $('st-unit-label').textContent = ST_UNIT_LABEL[t];
+}
+const stPickTown = (units, town) => units.findIndex((u) => u.key === town || u.list.some((s) => s.town === town));
+
+async function loadStations(pref) {
+  if (!DATA_READY) return;
+  const seq = ++ST_SEQ, t = $('st-type').value, county = $('st-county').value;
+  $('st-info').textContent = '讀取中…'; $('st-box').replaceChildren();
+  try {
+    const units = await stationUnits(t, county);
+    if (seq !== ST_SEQ) return;
+    const sel = $('st-unit'), groups = new Map();
+    units.forEach((u, i) => { if (!groups.has(u.group)) groups.set(u.group, []); groups.get(u.group).push(new Option(`${u.label}（${fmt(u.list.length)} 所）`, i)); });
+    sel.replaceChildren(...[...groups].flatMap(([g, opts]) => (g ? [el('optgroup', { label: g }, ...opts)] : opts)));
+    let i = pref?.town ? stPickTown(units, pref.town) : -1;
+    // 沒有指定時沿用目前看的鄉鎮市區（換選舉種類也一樣），否則臺北市大安區
+    const prev = ST?.county === county ? ST.town || ST.units[ST.unit]?.list[0]?.town : null;
+    if (i < 0) i = Math.max(0, stPickTown(units, prev || '大安區'));
+    ST = { t, county, units, unit: i, town: pref?.town || '' };
+    sel.value = String(i);
+    stTowns();
+    drawStations();
+  } catch (e) {
+    if (seq === ST_SEQ) $('st-info').replaceChildren(el('span', { class: 'bad-mark' }, '讀取失敗：' + e.message));
+  }
+}
+// 單位跨多個鄉鎮市區時（議員選區、原住民選區）可只看其中一區；超過 ST_BIG 所時預設只看一區
+function stTowns() {
+  const u = ST.units[ST.unit], towns = [...new Set(u.list.map((s) => s.town))], sel = $('st-town');
+  const show = towns.length > 1;
+  document.querySelectorAll('#p-stations [data-role=town]').forEach((e) => { e.hidden = !show; });
+  sel.replaceChildren(new Option(`全部（${fmt(u.list.length)} 所）`, ''), ...towns.map((tw) => new Option(`${tw}（${fmt(u.list.filter((s) => s.town === tw).length)} 所）`, tw)));
+  sel.value = towns.includes(ST.town) ? ST.town : (show && u.list.length > ST_BIG ? towns[0] : '');
+  ST.town = sel.value;
+}
+
+function drawStations() {
+  const box = $('st-box');
+  if (ST_PENDING?.key && DATA_READY) { // 地圖等處剛選了鄉鎮市區：帶入（帶入一次後只記錄用過的鍵）
+    const pk = ST_PENDING.key, [c, town] = pk.split('|'); ST_PENDING = { used: pk };
+    const t = $('st-type').value, ok = t === 'ref' ? R.some((r) => r.county === c) : FILES.some((f) => f.group === '計票' && f.table === t && f.county === c);
+    if (ok) { $('st-county').value = c; loadStations({ town }); return; }
+  }
+  if (!ST) { if (DATA_READY) loadStations(); return; }
+  box.replaceChildren();
+  const u = ST.units[ST.unit]; if (!u) return;
+  const list = ST.town ? u.list.filter((s) => s.town === ST.town) : u.list;
+  // 依本單位的總票數排序候選人；超過 ST_MAXC 位時，其餘合併為「其他」
+  const tot = (k) => list.reduce((a, s) => a + (s.votes[k.no] || 0), 0);
+  const cands = u.cands.map((k) => ({ ...k, total: tot(k) })).sort((a, b) => b.total - a.total);
+  const valid = list.reduce((a, s) => a + s.valid, 0);
+  // 顏色：公投用同意／不同意色；6 位以內且政黨色都不同時全部畫、用政黨色；否則前 5 位用候選人類別色，其餘合併「其他」
+  let col, shown = cands;
+  if (ST.t === 'ref') col = (k) => (k.no === 1 ? 'var(--yes)' : 'var(--no)');
+  else {
+    if (cands.length <= ST_MAXC + 1) {
+      assignColors(cands.map((k) => k.party));
+      const pc = cands.map((k) => pColor(k.party));
+      if (new Set(pc).size === pc.length) col = (k) => pColor(k.party);
+    }
+    if (!col) { shown = cands.slice(0, ST_MAXC); col = (k) => `var(--c-${shown.indexOf(k) + 1})`; }
+  }
+  const rest = cands.slice(shown.length);
+  const segs = [...shown.map((k) => ({ name: k.name, party: k.party, color: col(k), v: (s) => s.votes[k.no] || 0 })),
+    ...(rest.length ? [{ name: `其他 ${rest.length} 位`, party: '', color: 'var(--c-other)', v: (s) => rest.reduce((a, k) => a + (s.votes[k.no] || 0), 0) }] : [])];
+  const who = (k) => (ST.t === 'ref' ? k.name : `${k.no} 號 ${k.name}（${pLabel(k.party)}）`);
+  const where = (s) => `${s.town}${ST.t === '3-5' ? '' : s.village} ${s.no} 號投開票所`;
+  const tipLines = (s) => [where(s), ...cands.map((k) => `${who(k)}：${fmt(s.votes[k.no] || 0)} 票（${s.valid ? pct((s.votes[k.no] || 0) / s.valid) : '—'}%）`),
+    `有效票 ${fmt(s.valid)}、投票率 ${s.electors ? pct(s.cast / s.electors) : '—'}%`];
+  const scope = `${ST.county}${ST.t === '3-1' || ST.t === 'ref' ? u.label : ` ${u.label}`}${ST.town && ST.town !== u.label ? `・${ST.town}` : ''}`;
+  $('st-info').replaceChildren(`${scope}・${ST.t === 'ref' ? '公投第22案' : TYPE_NAME[ST.t]}：${fmt(list.length)} 個投開票所、${ST.t === 'ref' ? '' : `候選人 ${cands.length} 位、`}有效票 ${fmt(valid)}。依據：`, link(u.csv, u.csv.split('/').pop()));
+  const legend = el('div', { class: 'legend' }, ...segs.map((g) => el('span', {}, el('span', { class: 'sw', style: `background:${g.color}` }),
+    g.party && ST.t !== 'ref' ? `${g.name}（${pLabel(g.party)}）` : g.name)));
+  if (view.stations === 'table') {
+    box.prepend(table([['投開票所'], ...cands.map((k) => [ST.t === 'ref' ? k.name : `${k.name}`, 1]), ['有效票', 1], ['投票率 %', 1]],
+      list.map((s) => [where(s).replace(' 號投開票所', ' 號'), ...cands.map((k) => fmt(s.votes[k.no] || 0)), fmt(s.valid), s.electors ? pct(s.cast / s.electors) : '—'])));
+    return;
+  }
+  const share = view.stations === 'share';
+  const W = boxWidth(box), nar = narrow(box), rowH = list.length > 120 ? 14 : 20, top = 22, bottom = 22;
+  const rowLabel = (s) => (ST.t === '3-5' ? `${s.no} 號` : `${s.village} ${s.no}`);
+  const left = Math.min(nar ? 96 : 150, 10 + Math.max(...list.map((s) => [...rowLabel(s)].length)) * 12), right = 10;
+  const H = top + list.length * rowH + bottom;
+  const max = share ? 1 : Math.max(1, ...list.map((s) => s.valid));
+  const X = (v) => left + v / max * (W - left - right);
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', class: 'st-svg', 'aria-label': `${scope}各投開票所${share ? '得票率' : '得票數'}堆疊長條圖` });
+  const tks = share ? niceTicks(1, W) : (() => { const st = [1, 2, 5].flatMap((m) => [1, 10, 100, 1000].map((p) => m * p)).sort((a, b) => a - b).find((s) => max / s <= (nar ? 4 : 8)); const o = []; for (let v = 0; v <= max; v += st) o.push(v); return o; })();
+  tks.forEach((v) => {
+    svg.append(sv('line', { x1: X(v), x2: X(v), y1: top - 4, y2: H - bottom + 4, stroke: 'var(--grid)' }));
+    const lab = share ? Math.round(v * 100) + '%' : fmt(v);
+    svg.append(sv('text', { x: X(v), y: 14, 'text-anchor': 'middle' }, lab), sv('text', { x: X(v), y: H - 6, 'text-anchor': 'middle' }, lab));
+  });
+  const tip = tooltip(box);
+  list.forEach((s, i) => {
+    const y = top + i * rowH, g = sv('g', { class: 'st-row' });
+    let acc = 0;
+    segs.forEach((sg) => {
+      const v = sg.v(s), w = share ? (s.valid ? v / s.valid : 0) : v;
+      if (w > 0) g.append(sv('rect', { x: X(acc), y: y + 1.5, width: Math.max(0, X(acc + w) - X(acc)), height: rowH - 3, fill: sg.color, class: 'st-seg' }));
+      acc += w;
+    });
+    svg.append(sv('text', { x: left - 6, y: y + rowH / 2, dy: '0.35em', 'text-anchor': 'end', style: rowH < 16 ? 'font-size:10px' : '' }, rowLabel(s)));
+    const hit = sv('rect', { x: 0, y, width: W, height: rowH, fill: 'transparent', class: 'st-hit' });
+    hover(hit, tip, () => tipLines(s));
+    g.append(hit); svg.append(g);
+  });
+  box.prepend(svg, legend);
+}
 
 function localCounties() {
   const t = $('local-type').value;
@@ -1894,6 +2060,8 @@ function linkRows(container, keys) {
 }
 onSel(() => { MAPAPI?.renderSel(); drawSum(); if (view.mapview === 'table') drawMapTable(); });
 onSel(() => { if (DATA_READY) { drawXref(); drawSplit(); drawCmp(); drawExplore(); } });
+// 共用選取裡最近加入的鄉鎮市區（縣市|鄉鎮）：切到本分頁時當成預設地區
+onSel(() => { const k = [...SEL].reverse().find((x) => x.includes('|')); if (k && k !== ST_PENDING?.used) ST_PENDING = { key: k }; });
 // 頁首「已選 N 個地區」列
 onSel(() => {
   const bar = $('sel-bar');
@@ -2237,7 +2405,7 @@ function drawMapTable() {
   })));
 }
 
-const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap, mapview: drawMap, shape: drawMap, lens: applyLens, compet: drawCompet, tdist: drawTurnoutDist, explore: drawExplore })[p]();
+const redraw = (p) => ({ mayor: drawMayor, ref: drawRef, cand: drawCand, local: drawLocal, cmp: drawCmp, split: drawSplit, xref: drawXref, map: drawMap, mapview: drawMap, shape: drawMap, lens: applyLens, compet: drawCompet, tdist: drawTurnoutDist, explore: drawExplore, stations: drawStations })[p]();
 
 async function main() {
   try {
@@ -2303,6 +2471,13 @@ async function main() {
       })
       .catch((e) => { $('map-info').replaceChildren(el('span', { class: 'bad-mark' }, '邊界資料讀取失敗：' + e.message)); });
     DATA_READY = true;
+    if (THEME === 'referendum') $('st-type').value = 'ref';
+    stCounties();
+    if (TAB === 'p-stations') loadStations(); // 網址直接開本分頁時，分頁比資料先套用
+    $('st-type').addEventListener('change', () => { stCounties(); loadStations(); });
+    $('st-county').addEventListener('change', () => loadStations());
+    $('st-unit').addEventListener('change', () => { ST.unit = Number($('st-unit').value); ST.town = ''; stTowns(); drawStations(); });
+    $('st-town').addEventListener('change', () => { ST.town = $('st-town').value; drawStations(); });
     exBuildAxis('x'); exBuildAxis('y');
     $('ex-area').append(...M.map((c) => new Option(`${c.county}・各鄉鎮市區`, 'c:' + c.county)));
     $('ex-area').addEventListener('change', () => loadExplore());
@@ -2323,25 +2498,25 @@ async function main() {
 // [代碼, 名稱, 推薦, 顯示的區塊（依序；null＝全部）, 預設地圖透鏡]
 const THEMES = [
   ['overview', '總覽', true, ['kpis', 'p-mayor', 'p-map', 'p-ref'], 'ref'],
-  ['referendum', '公投', false, ['kpis', 'p-ref', 'p-map', 'p-xref', 'p-turnout', 'p-explore'], 'ref'],
-  ['party', '政黨', false, ['p-mayor', 'p-cand', 'p-compare', 'p-split', 'p-map', 'p-explore'], 'win'],
-  ['local', '地方選舉', false, ['p-local', 'p-compet', 'p-map'], 'comp'],
+  ['referendum', '公投', false, ['kpis', 'p-ref', 'p-map', 'p-xref', 'p-turnout', 'p-stations', 'p-explore'], 'ref'],
+  ['party', '政黨', false, ['p-mayor', 'p-cand', 'p-compare', 'p-split', 'p-map', 'p-stations', 'p-explore'], 'win'],
+  ['local', '地方選舉', false, ['p-local', 'p-compet', 'p-stations', 'p-map'], 'comp'],
   ['turnout', '投票參與', false, ['p-turnout', 'p-map'], 'turn'],
   ['all', '全部', false, null, 'ref'],
 ];
-const ALL_SECTIONS = ['kpis', 'p-mayor', 'p-ref', 'p-map', 'p-cand', 'p-local', 'p-compet', 'p-turnout', 'p-compare', 'p-split', 'p-xref', 'p-explore'];
+const ALL_SECTIONS = ['kpis', 'p-mayor', 'p-ref', 'p-map', 'p-cand', 'p-local', 'p-compet', 'p-turnout', 'p-compare', 'p-split', 'p-xref', 'p-explore', 'p-stations'];
 const SECTION_NAME = { kpis: '摘要', 'p-mayor': '縣市長', 'p-ref': '公投各縣市', 'p-map': '地圖', 'p-cand': '候選人', 'p-local': '議員／鄉鎮／村里', 'p-compet': '競爭程度',
-  'p-turnout': '投票率分布', 'p-compare': '政黨比較', 'p-split': '選票分裂', 'p-xref': '公投×政黨', 'p-explore': 'Explorer', 'p-files': '資料檔案' };
+  'p-turnout': '投票率分布', 'p-compare': '政黨比較', 'p-split': '選票分裂', 'p-xref': '公投×政黨', 'p-explore': 'Explorer', 'p-stations': '投開票所', 'p-files': '資料檔案' };
 let DATA_READY = false, THEME = null;
 function redrawAll() {
   if (!DATA_READY) return;
-  drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); drawCompet(); drawTurnoutDist(); drawExplore();
+  drawMayor(); drawRef(); drawCand(); drawLocal(); drawCmp(); drawSplit(); drawXref(); drawMap(); drawCompet(); drawTurnoutDist(); drawExplore(); if (ST) drawStations();
 }
 const themeSections = (key) => THEMES.find((x) => x[0] === key)[3] || ALL_SECTIONS;
 // ---- 分頁：一次只顯示一個區塊。摘要（kpis）不單獨成頁，只在含摘要的主題的第一個分頁上方出現 ----
 const tabsOf = (key) => [...themeSections(key).filter((id) => id !== 'kpis'), 'p-files'];
 const SECTION_DRAW = { 'p-mayor': () => drawMayor(), 'p-ref': () => drawRef(), 'p-map': () => drawMap(), 'p-cand': () => drawCand(), 'p-local': () => drawLocal(),
-  'p-compet': () => drawCompet(), 'p-turnout': () => drawTurnoutDist(), 'p-compare': () => drawCmp(), 'p-split': () => drawSplit(), 'p-xref': () => drawXref(), 'p-explore': () => drawExplore() };
+  'p-compet': () => drawCompet(), 'p-turnout': () => drawTurnoutDist(), 'p-compare': () => drawCmp(), 'p-split': () => drawSplit(), 'p-xref': () => drawXref(), 'p-explore': () => drawExplore(), 'p-stations': () => drawStations() };
 const LAST_TAB = {};
 let TAB = null;
 function applyTab(id) {
@@ -2398,6 +2573,7 @@ function applyTheme(key, tab) {
     TAB = null;
     if (GEO) { if (view.lens !== th[4]) setView('lens', th[4]); } else view.lens = th[4];
     if (THEME === 'referendum' && $('td-type').value !== 'ref') $('td-type').value = 'ref';
+    if (THEME === 'referendum' && DATA_READY && $('st-type').value !== 'ref') { $('st-type').value = 'ref'; stCounties(); loadStations(); }
   }
   applyTab(tab);
 }
