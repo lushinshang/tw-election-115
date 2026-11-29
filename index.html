@@ -81,6 +81,7 @@
   .box { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-height: 120px; min-width: 0; }
   .box svg { display: block; width: 100%; height: auto; overflow: visible; }
   .box svg text { fill: var(--muted); font: 12px var(--font); }
+  .box svg text.pl { paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; } /* 散布圖地區名：底色描邊，壓到點上仍清楚 */
   .box svg text.strong { fill: var(--fg); }
   .src { color: var(--muted); font-size: 12.5px; margin: 0; }
   .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.18); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; white-space: nowrap; z-index: 3; color: var(--fg); }
@@ -1094,8 +1095,9 @@ function drawCmp() {
       el('tbody', {}, ...rows.map((A) => el('tr', {}, el('td', {}, A.area), ...ps.map((p) => {
         const s = share(A, p);
         return s === null ? el('td', { class: 'r muted' }, '未推出')
-          : el('td', { class: 'r', style: `background:color-mix(in srgb, ${pColor(p)} ${Math.round(s / max * 70)}%, transparent)` }, pct(s));
+          : el('td', { class: 'r heat', style: `background:color-mix(in srgb, ${pColor(p)} ${Math.round(s / max * 70)}%, var(--panel))` }, pct(s));
       })))))), el('p', { class: 'src' }, '顏色越接近該黨代表色，得票率越高。'));
+    box.querySelectorAll('td.heat').forEach((td) => { td.style.color = colorInk(getComputedStyle(td).backgroundColor); }); // 文字依實際底色選黑白
     linkRows(box, rows.map(keyOf));
   } else {
     box.prepend(table([['地區'], ['有效票', 1], ...ps.flatMap((p) => [[pLabel(p) + ' 得票', 1], [pLabel(p) + ' %', 1]])],
@@ -1659,8 +1661,9 @@ function hexGeom(level, W) {
   return { items, W, H, s, mesh };
 }
 // 色塊上的文字：依實際填色的亮度選白或黑（填色可能是 color-mix，所以讀計算後的顏色）
-function inkOn(node) {
-  const m = getComputedStyle(node).fill.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)|rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+function inkOn(node) { return colorInk(getComputedStyle(node).fill); }
+function colorInk(css) {
+  const m = css.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)|rgba?\((\d+),\s*(\d+),\s*(\d+)/);
   if (!m) return 'var(--fg)';
   const c = m[1] ? [m[1], m[2], m[3]].map(Number) : [m[4], m[5], m[6]].map((v) => v / 255);
   const hex = '#' + c.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('');
