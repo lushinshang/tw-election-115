@@ -156,6 +156,8 @@
   @media (prefers-reduced-motion: no-preference) { .box:empty { animation: shimmer 1.4s ease-in-out infinite; } }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
   .tiles:empty { min-height: 112px; border-radius: 8px; background: linear-gradient(90deg, var(--bg) 0%, var(--grid) 50%, var(--bg) 100%) 0 0 / 200% 100%; }
+  .sel-bar { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; font-size: 13px; padding: 4px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--accent); min-width: 0; }
+  .sel-bar .sel-names { color: var(--muted); flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub-h { font-size: 14px; margin: 12px 0 6px; }
   .sub-h:first-child { margin-top: 0; }
   footer { color: var(--muted); font-size: 13px; line-height: 1.8; border-top: 1px solid var(--line); padding-top: 16px; }
@@ -175,6 +177,7 @@
   <nav class="theme-bar" id="theme-bar" aria-label="主題">
     <div class="views themes" id="themes" role="group" aria-label="主題透鏡"></div>
     <div class="shortcuts" id="shortcuts" aria-label="本主題的區塊"></div>
+    <div class="sel-bar" id="sel-bar" role="status" hidden></div>
   </nav>
 
   <div class="tiles" id="kpis"></div>
@@ -1444,7 +1447,6 @@ function drawMap() {
   box.replaceChildren();
   MAP_PATHS = [];
   const level = view.map;
-  if (SEL_LEVEL !== level) { SEL.clear(); SEL_LEVEL = level; }
   const L = mapLayout(boxWidth(box));
   const F = L.frames.main;
   const proj = {};
@@ -1607,13 +1609,27 @@ function drawMap() {
 // ===================== 地圖透鏡 =====================
 // 每個透鏡回傳 { level, values: Map(地區鍵 → { fill, lines, cells, sort }), legend, head, missing }
 let MAP_PATHS = [], LENS_RESULT = null, LENS_SEQ = 0;
-const SEL = new Set(); let SEL_LEVEL = null; // 已選地區（地區鍵），切換縣市／鄉鎮層級時清空
-
-function toggleSel(key) {
-  if (SEL.has(key)) SEL.delete(key); else SEL.add(key);
-  MAPAPI?.renderSel(); drawSum();
-  if (view.mapview === 'table') drawMapTable();
-}
+// ===================== 全頁共用選取 =====================
+// 地區鍵：縣市＝「縣市」、鄉鎮＝「縣市|鄉鎮」（lensKey）。兩種層級可以同時存在；每個圖表只標示和自己層級相同的鍵
+const SEL = new Set();
+const SEL_SUBS = [];
+const onSel = (fn) => SEL_SUBS.push(fn);
+function selChanged() { SEL_SUBS.forEach((fn) => fn()); }
+function toggleSel(key) { if (SEL.has(key)) SEL.delete(key); else SEL.add(key); selChanged(); }
+function addSel(keys) { keys.forEach((k) => SEL.add(k)); selChanged(); }
+function clearSel() { SEL.clear(); selChanged(); }
+const selName = (k) => k.replace('|', '');
+onSel(() => { MAPAPI?.renderSel(); drawSum(); if (view.mapview === 'table') drawMapTable(); });
+// 頁首「已選 N 個地區」列
+onSel(() => {
+  const bar = $('sel-bar');
+  bar.hidden = !SEL.size;
+  if (!SEL.size) return;
+  const clear = el('button', { type: 'button', class: 'btn-lite' }, '清除');
+  clear.addEventListener('click', clearSel);
+  const go = el('a', { href: '#p-map' }, '看加總');
+  $('sel-bar').replaceChildren(el('b', {}, `已選 ${SEL.size} 個地區`), el('span', { class: 'sel-names' }, [...SEL].map(selName).join('、')), go, clear);
+});
 
 // 開啟「資料檔案」中該縣市的清單
 function filesLink(county, text) {
@@ -1629,9 +1645,11 @@ function drawSum() {
     return;
   }
   const keys = [...SEL], recs = keys.map((k) => R2.values.get(k)).filter(Boolean);
-  const none = keys.filter((k) => !R2.values.has(k)).map((k) => k.replace('|', ''));
+  const sameLevel = (k) => (R2.level === 'county') === !k.includes('|');
+  const none = keys.filter((k) => !R2.values.has(k) && sameLevel(k)).map(selName);
+  const otherLevel = keys.filter((k) => !sameLevel(k));
   const clear = el('button', { type: 'button', class: 'btn-lite' }, '清除選取');
-  clear.addEventListener('click', () => { SEL.clear(); MAPAPI?.renderSel(); drawSum(); if (view.mapview === 'table') drawMapTable(); });
+  clear.addEventListener('click', clearSel);
   const chips = keys.map((k) => {
     const r = R2.values.get(k), x = el('button', { type: 'button', class: 'chip-x', 'aria-label': '取消選取' }, '×');
     x.addEventListener('click', () => toggleSel(k));
@@ -1641,7 +1659,8 @@ function drawSum() {
   box.replaceChildren(
     el('div', { class: 'sum-head' }, el('b', {}, `已選 ${keys.length} 個地區`), clear),
     el('ul', { class: 'sum-lines' }, ...(recs.length ? R2.sum(recs) : ['選取的地區在這個透鏡下都沒有資料']).map((l) => el('li', {}, l)),
-      ...(none.length ? [el('li', { class: 'muted' }, `沒有資料、未計入：${none.join('、')}`)] : [])),
+      ...(none.length ? [el('li', { class: 'muted' }, `沒有資料、未計入：${none.join('、')}`)] : []),
+      ...(otherLevel.length ? [el('li', { class: 'muted' }, `另有 ${otherLevel.length} 個${R2.level === 'county' ? '鄉鎮市區' : '縣市'}層級的選取，地圖目前是${R2.level === 'county' ? '縣市' : '鄉鎮市區'}層級，未計入`)] : [])),
     el('div', { class: 'chips' }, ...chips));
 }
 const lensKey = (level, county, town) => (level === 'county' ? county : `${county}|${town}`);
