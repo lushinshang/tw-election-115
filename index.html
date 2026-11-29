@@ -2380,7 +2380,7 @@ function applyTheme(key, tab) {
   applyTab(tab);
 }
 
-// 網址格式：#名稱[&sel=鍵1,鍵2]。名稱＝主題或區塊錨點；鍵是 lensKey（各自 encodeURIComponent，所以「|」寫成 %7C）
+// 網址格式：#名稱[&sel=鍵1,鍵2]。名稱＝「主題/分頁」（例 party/p-split）、主題或區塊錨點（舊網址）；鍵是 lensKey（各自 encodeURIComponent，所以「|」寫成 %7C）
 function parseHash() {
   const [name, ...rest] = location.hash.slice(1).split('&');
   const q = Object.fromEntries(rest.map((s) => { const i = s.indexOf('='); return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)]; }));
@@ -2389,13 +2389,13 @@ function parseHash() {
 }
 // 選取或主題變動時更新網址（replaceState 不會觸發 hashchange，也不會捲動）
 function writeHash() {
-  history.replaceState(null, '', '#' + (THEME || 'overview') + (SEL.size ? '&sel=' + [...SEL].map(encodeURIComponent).join(',') : ''));
+  history.replaceState(null, '', '#' + (THEME || 'overview') + (TAB ? '/' + TAB : '') + (SEL.size ? '&sel=' + [...SEL].map(encodeURIComponent).join(',') : ''));
 }
 onSel(writeHash);
 
 function routeHash(scroll) {
-  const { name: h, sel } = parseHash();
-  if (THEMES.some((x) => x[0] === h)) { applyTheme(h); if (scroll) scrollTo({ top: 0 }); }
+  const { name, sel } = parseHash(), [h, tab] = name.split('/');
+  if (THEMES.some((x) => x[0] === h)) { applyTheme(h, tab); if (scroll) scrollTo({ top: 0 }); }
   else if (h && (ALL_SECTIONS.includes(h) || h === 'p-files')) {
     const id = h === 'kpis' ? tabsOf(THEME || 'overview')[0] : h;
     applyTheme(tabsOf(THEME || 'overview').includes(id) ? THEME || 'overview' : 'all', id);
