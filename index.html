@@ -12,8 +12,8 @@
     --bg: #f6f7f9; --panel: #ffffff; --fg: #1c2230; --muted: #5b6475; --line: #dde2ea;
     --accent: #355c96; --grid: #e9ecf1; --ref: #8891a2; --ok: #2e7d4f; --bad: #b3261e; --link: #2c5ca6;
     --yes: #257de0; --no: #dc3c3d;
-    /* 候選人類別色（同黨多人時用）：dataviz 類別色 1–4、7 槽＋中性灰「其他」，validate_palette 相鄰 CVD／一般視覺皆過（灰為刻意的無彩度） */
-    --c-1: #257de0; --c-2: #f47230; --c-3: #00b894; --c-4: #f2a600; --c-5: #6a4ce2; --c-other: #8a8f99;
+    /* 候選人類別色（同黨多人時用）：dataviz 類別色前 3 槽（任兩色皆可分，validate_palette --pairs all 過）＋中性灰「其他」（灰為刻意的無彩度） */
+    --c-1: #257de0; --c-2: #f47230; --c-3: #00b894; --c-other: #c9cdd4;
     /* 政黨色：dataviz validate_palette --pairs all 淺／深色皆通過（一般視覺兩兩色差 ≥ 17、色盲模擬 ≥ 9.5，OKLab×100）；
        國民黨、民進黨、民眾黨以明暗拉開；無黨籍與「其他政黨」另以色差 ≥ 18 挑選；色塊上的文字色由 pInk() 依對比自動挑 */
     --p-kmt: #034da8; --p-dpp: #097f23; --p-tpp: #31c8c9; --p-ind: #2e2e2e; --p-other: #eba0a5;
@@ -31,7 +31,7 @@
       --bg: #13161c; --panel: #1b1f27; --fg: #e5e8ee; --muted: #99a2b1; --line: #2c323d;
       --accent: #8eaee4; --grid: #252a34; --ref: #7c8595; --ok: #5cc48a; --bad: #f2867d; --link: #8fb4f0;
       --yes: #519ced; --no: #eb6263;
-      --c-1: #338ced; --c-2: #e76624; --c-3: #00a888; --c-4: #d28e05; --c-5: #9887ef; --c-other: #5d6370;
+      --c-1: #338ced; --c-2: #e76624; --c-3: #00a888; --c-other: #5d6370;
       --p-kmt: #105bbe; --p-dpp: #079f2b; --p-tpp: #2cb3b3; --p-ind: #dedede; --p-other: #645323;
       --p-x1: #c2367a; --p-x2: #b06ee8;
       --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #519ced; --seq-4: #84b9f3; --seq-5: #b6d5f8;
@@ -44,7 +44,7 @@
     --bg: #13161c; --panel: #1b1f27; --fg: #e5e8ee; --muted: #99a2b1; --line: #2c323d;
     --accent: #8eaee4; --grid: #252a34; --ref: #7c8595; --ok: #5cc48a; --bad: #f2867d; --link: #8fb4f0;
     --yes: #519ced; --no: #eb6263;
-    --c-1: #338ced; --c-2: #e76624; --c-3: #00a888; --c-4: #d28e05; --c-5: #9887ef; --c-other: #5d6370;
+    --c-1: #338ced; --c-2: #e76624; --c-3: #00a888; --c-other: #5d6370;
     --p-kmt: #105bbe; --p-dpp: #079f2b; --p-tpp: #2cb3b3; --p-ind: #dedede; --p-other: #645323;
     --p-x1: #c2367a; --p-x2: #b06ee8;
     --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #519ced; --seq-4: #84b9f3; --seq-5: #b6d5f8;
@@ -185,6 +185,9 @@
   .st-svg .st-seg { stroke: var(--panel); stroke-width: .6px; }
   .st-svg .st-row:hover .st-seg { opacity: .8; }
   .st-svg .st-hit { cursor: pointer; }
+  .st-pick button { display: inline-flex; align-items: center; font-size: 13px; padding: 3px 8px; }
+  .st-pick button[aria-pressed="false"] { color: var(--muted); }
+  .sw.sw-off { background: none; box-shadow: inset 0 0 0 1px var(--muted); }
   .th-sort { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
   .sub-h { font-size: 14px; margin: 12px 0 6px; }
   .sub-h:first-child { margin-top: 0; }
@@ -416,7 +419,7 @@
     </div>
     <p class="src" id="st-info"></p>
     <div class="box" id="st-box"></div>
-    <p class="src">每一條是一個投開票所，依候選人分段；指向（或點一下）看各候選人票數。顏色：各候選人政黨不同時用政黨色；同黨多人時改用各自的顏色，前 5 位以外合併為「其他」（表格列出全部）。</p>
+    <p class="src">每一條是一個投開票所，依候選人分段；指向（或點一下）看各候選人票數。顏色：各候選人政黨不同時用政黨色；同黨多人時只替 3 位候選人上色（預設得票前 3 名，點圖例可換人），其餘合併為「其他」；表格列出全部。</p>
   </section>
 
   <section class="panel" id="p-files">
@@ -950,8 +953,8 @@ async function stationUnits(t, county) {
   return races.map((rc, i) => ({ key: `${rc.sheet}|${rc.label ?? i}`, group: t === '3-4' || t === '3-5' ? rc.sheet : '', label: t === '3-4' || t === '3-5' ? (rc.label || rc.sheet) : rc.name, cands: rc.cands, csv: rc.csv, list: rc.list }));
 }
 
-let ST = null, ST_SEQ = 0, ST_PENDING = null, ST_SORT = { key: 'no', dir: 1 };
-const ST_MAXC = 5, ST_BIG = 400; // 圖上最多畫幾位候選人；單位超過幾所時預設只看一個鄉鎮市區
+let ST = null, ST_SEQ = 0, ST_PENDING = null, ST_SORT = { key: 'no', dir: 1 }, ST_PICK = { unit: '', slots: [], age: [] };
+const ST_MAXC = 3, ST_BIG = 400; // 同黨多人時圖上最多同時上色幾位（類別色任兩色可分的上限）；單位超過幾所時預設只看一個鄉鎮市區
 const ST_UNIT_LABEL = { '3-1': '鄉鎮市區', ref: '鄉鎮市區', '3-2': '選區', '3-3': '鄉鎮市', '3-4': '選區', '3-5': '村里' };
 function stCounties() {
   const t = $('st-type').value, sel = $('st-county'), keep = sel.value;
@@ -1009,18 +1012,26 @@ function drawStations() {
   const tot = (k) => list.reduce((a, s) => a + (s.votes[k.no] || 0), 0);
   const cands = u.cands.map((k) => ({ ...k, total: tot(k) })).sort((a, b) => b.total - a.total);
   const valid = list.reduce((a, s) => a + s.valid, 0);
-  // 顏色：公投用同意／不同意色；6 位以內且政黨色都不同時全部畫、用政黨色；否則前 5 位用候選人類別色，其餘合併「其他」
-  let col, shown = cands;
+  // 顏色：公投用同意／不同意色；6 位以內且政黨色都不同時全部畫、用政黨色；
+  // 否則（同黨多人）只上色 ST_MAXC 位（預設得票前幾名，點圖例可換人），各占一個固定色槽，其餘合併「其他」
+  let col, shown = cands, picking = false;
   if (ST.t === 'ref') col = (k) => (k.no === 1 ? 'var(--yes)' : 'var(--no)');
   else {
-    if (cands.length <= ST_MAXC + 1) {
+    if (cands.length <= 6) {
       assignColors(cands.map((k) => k.party));
       const pc = cands.map((k) => pColor(k.party));
       if (new Set(pc).size === pc.length) col = (k) => pColor(k.party);
     }
-    if (!col) { shown = cands.slice(0, ST_MAXC); col = (k) => `var(--c-${shown.indexOf(k) + 1})`; }
+    if (!col) {
+      picking = true;
+      const uk = `${ST.t}|${ST.county}|${u.key}`;
+      // 固定色槽：slots[i]＝占用第 i+1 色的候選人號次（null＝空），age＝色槽由舊到新，換人時其他人的顏色不變
+      if (ST_PICK.unit !== uk) { const top = cands.slice(0, ST_MAXC).map((k) => k.no); ST_PICK = { unit: uk, slots: top, age: top.map((_, i) => i) }; }
+      shown = ST_PICK.slots.filter((no) => no !== null).map((no) => cands.find((k) => k.no === no)).filter(Boolean); // 依色槽順序疊
+      col = (k) => `var(--c-${ST_PICK.slots.indexOf(k.no) + 1})`;
+    }
   }
-  const rest = cands.slice(shown.length);
+  const rest = cands.filter((k) => !shown.includes(k));
   // 排序：所號、某候選人得票率、第一二名差距（得票率差，小→大）、有效票；圖與表格共用 ST_SORT
   const shr = (s, no) => (s.valid ? (s.votes[no] || 0) / s.valid : 0);
   const margin = (s) => { const v = cands.map((k) => s.votes[k.no] || 0).sort((a, b) => b - a); return s.valid ? (v[0] - (v[1] || 0)) / s.valid : 0; };
@@ -1040,7 +1051,29 @@ function drawStations() {
     `有效票 ${fmt(s.valid)}、投票率 ${s.electors ? pct(s.cast / s.electors) : '—'}%`];
   const scope = `${ST.county}${ST.t === '3-1' || ST.t === 'ref' ? u.label : ` ${u.label}`}${ST.town && ST.town !== u.label ? `・${ST.town}` : ''}`;
   $('st-info').replaceChildren(`${scope}・${ST.t === 'ref' ? '公投第22案' : TYPE_NAME[ST.t]}：${fmt(list.length)} 個投開票所、${ST.t === 'ref' ? '' : `候選人 ${cands.length} 位、`}有效票 ${fmt(valid)}。依據：`, link(u.csv, u.csv.split('/').pop()));
-  const legend = el('div', { class: 'legend' }, ...segs.map((g) => el('span', {}, el('span', { class: 'sw', style: `background:${g.color}` }),
+  let legend;
+  if (picking) { // 圖例＝全部候選人，點一下換人：已上色的取消；未上色的加入（滿了就換掉最早加入的那位，沿用其色槽）
+    const pick = (no) => {
+      const P = ST_PICK, i = P.slots.indexOf(no);
+      if (i >= 0) { if (shown.length > 1) { P.slots[i] = null; P.age = P.age.filter((j) => j !== i); } } // 至少留一位
+      else {
+        let j = P.slots.indexOf(null);
+        if (j < 0 && P.slots.length < ST_MAXC) j = P.slots.length;
+        if (j < 0) j = P.age.shift(); // 滿了：換掉最早上色的那一位，沿用其色槽
+        P.slots[j] = no; P.age.push(j);
+      }
+      drawStations();
+    };
+    legend = el('div', { class: 'legend st-pick' }, el('span', { class: 'muted' }, `點名字換人（最多同時 ${ST_MAXC} 位上色）：`),
+      ...cands.map((k) => {
+        const on = ST_PICK.slots.includes(k.no);
+        const b = el('button', { type: 'button', class: 'btn-lite', 'aria-pressed': String(on), title: on ? '取消上色' : '上色（合併前會換掉最早加入的一位）' },
+          el('span', { class: 'sw' + (on ? '' : ' sw-off'), style: on ? `background:${col(k)}` : '' }), `${k.no} ${k.name}（${pLabel(k.party)}）`);
+        b.addEventListener('click', () => pick(k.no));
+        return b;
+      }),
+      ...(rest.length ? [el('span', {}, el('span', { class: 'sw', style: 'background:var(--c-other)' }), `其他 ${rest.length} 位`)] : []));
+  } else legend = el('div', { class: 'legend' }, ...segs.map((g) => el('span', {}, el('span', { class: 'sw', style: `background:${g.color}` }),
     g.party && ST.t !== 'ref' ? `${g.name}（${pLabel(g.party)}）` : g.name)));
   if (view.stations === 'table') {
     // 欄名可點：候選人欄依得票率排序，其他欄依數值；再點一次反向
@@ -1059,8 +1092,11 @@ function drawStations() {
   }
   const share = view.stations === 'share';
   const W = boxWidth(box), nar = narrow(box), rowH = list.length > 120 ? 14 : 20, top = 22, bottom = 22;
-  const rowLabel = (s) => (ST.t === '3-5' ? `${s.no} 號` : `${s.village} ${s.no}`);
-  const left = Math.min(nar ? 96 : 150, 10 + Math.max(...list.map((s) => [...rowLabel(s)].length)) * 12), right = 10;
+  const fullLabel = (s) => (ST.t === '3-5' ? `${s.no} 號` : `${s.village} ${s.no}`);
+  const left = Math.min(nar ? 96 : 150, 10 + Math.max(...list.map((s) => [...fullLabel(s)].length)) * 12), right = 10;
+  // 太長（跨村里的投開票所）就截斷加「…」，保留所號；完整名稱看提示框
+  const maxCh = Math.floor((left - 10) / 12);
+  const rowLabel = (s) => { const f = fullLabel(s), c = [...f]; if (c.length <= maxCh) return f; const no = ' ' + s.no; return c.slice(0, Math.max(1, maxCh - [...no].length - 1)).join('') + '…' + no; };
   const H = top + list.length * rowH + bottom;
   const max = share ? 1 : Math.max(1, ...list.map((s) => s.valid));
   const X = (v) => left + v / max * (W - left - right);
