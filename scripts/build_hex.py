@@ -8,7 +8,7 @@
   1. 以各鄉鎮的面積中心點（經度乘 cos 23.7° 的等距投影）為位置；金門、連江平移到本島左側（同地圖插圖框的做法）
   2. 縣市優先：每個縣市從自己的中心開始，同時往相鄰的空格擴張，直到格數等於鄉鎮數 → 每個縣市必然連成一塊
   3. 縣市內以最佳指派（scipy linear_sum_assignment）把鄉鎮放到最近的格子，再做縣市內兩兩交換，提高相鄰保留率
-  4. 縣市層級（22 格）用同一套方法、以縣市中心點排版
+  4. 縣市層級（22 格）手工排定（COUNTY_HAND）
 格子座標為「奇數列右移半格」的六角格：x = col + (row 為奇數 ? 0.5 : 0)，y = row × 0.866（y 向下）
 腳本最後自我檢查，未達標準就以非零狀態結束：
   - 368／22 個地區各一格、不重複
@@ -205,25 +205,27 @@ for ratio, reach, seed in [(1.7, re, sd) for re in (1.5, 1.6) for sd in (1, 2, 3
     if not frag and (best is None or score > best[0]):
         best = (score, ratio, pos, kept, disp)
 if not best: sys.exit("鄉鎮層級：所有嘗試都有縣市不連續")
-_, ratio, tpos, t_kept, t_disp = best
+_, t_ratio, tpos, t_kept, t_disp = best
 tpos = normalize(tpos)
 
-# ---- 縣市層級 ----
+# ---- 縣市層級：22 格手工排定（演算法排出的方位不自然，例如新竹市跑到新竹縣北邊） ----
+# 每列寫「縣市: 橫向位置 x」；奇數列的 x 為 .5 結尾（奇數列右移半格）
+COUNTY_HAND = [
+    {"連江縣": 0, "臺北市": 5, "基隆市": 6},
+    {"桃園市": 4.5, "新北市": 5.5},
+    {"新竹市": 3, "新竹縣": 4, "宜蘭縣": 5},
+    {"金門縣": 0.5, "苗栗縣": 3.5, "臺中市": 4.5, "花蓮縣": 5.5},
+    {"彰化縣": 4, "南投縣": 5, "臺東縣": 6},
+    {"澎湖縣": 1.5, "雲林縣": 3.5, "嘉義縣": 4.5, "高雄市": 5.5},
+    {"嘉義市": 4, "臺南市": 5, "屏東縣": 6},
+]
 cnames = sorted(set(groups))
-cxy_c = []
-for c in cnames:
-    ks = [k for k, t in enumerate(towns) if t["county"] == c]
-    w = np.array([towns[k]["area"] for k in ks]); w = w / w.sum()
-    cxy_c.append((float(np.dot(w, [towns[k]["x"] for k in ks])), float(np.dot(w, [towns[k]["y"] for k in ks]))))
+hand = {c: (r, x - (.5 if r % 2 else 0)) for r, row in enumerate(COUNTY_HAND) for c, x in row.items()}
+assert sorted(hand) == cnames, f"手工版面縣市不符：{set(cnames) ^ set(hand)}"
+assert all(c == int(c) for _, c in hand.values()), "奇偶列的 x 寫錯（偶數列整數、奇數列 .5）"
+cpos = {i: (hand[c][0], int(hand[c][1])) for i, c in enumerate(cnames)}
 cadj = sorted({tuple(sorted((cnames.index(groups[a]), cnames.index(groups[b])))) for a, b in ADJ if groups[a] != groups[b]})
-cbest = None
-for ratio in (1.4, 1.7, 2.0, 2.5):
-    pos, s, err = layout(cxy_c, cnames, cadj, ratio, 5000, 1.3, sorted(cnames, key=dens.get))
-    if err: continue
-    kept = sum(is_nb(pos[a], pos[b]) for a, b in cadj) / len(cadj)
-    print(f"縣市 ratio {ratio}: 相鄰保留 {kept:.1%}")
-    if cbest is None or kept > cbest[0]: cbest = (kept, pos)
-c_kept, cpos = cbest
+c_kept = sum(is_nb(cpos[a], cpos[b]) for a, b in cadj) / len(cadj)
 cpos = normalize(cpos)
 
 # ---- 自我檢查與輸出 ----
@@ -238,7 +240,7 @@ out = {
     "note": "六角格（奇數列右移半格）：x = col + (row 為奇數 ? 0.5 : 0)，y = row × 0.866。由 scripts/build_hex.py 自 towns.topo.json 產生；金門、連江已平移到本島左側",
     "town": [{"county": towns[k]["county"], "town": towns[k]["town"], "row": tpos[k][0], "col": tpos[k][1]} for k in range(n_all)],
     "county": [{"county": c, "row": cpos[i][0], "col": cpos[i][1]} for i, c in enumerate(cnames)],
-    "metrics": {"town_adjacency_kept": round(t_kept, 3), "town_mean_displacement": round(t_disp, 2), "county_adjacency_kept": round(c_kept, 3), "grid_ratio": ratio},
+    "metrics": {"town_adjacency_kept": round(t_kept, 3), "town_mean_displacement": round(t_disp, 2), "county_adjacency_kept": round(c_kept, 3), "grid_ratio": t_ratio},
 }
 with open(OUT, "w", encoding="utf-8") as f:
     json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
